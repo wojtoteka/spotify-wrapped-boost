@@ -1,0 +1,49 @@
+{
+  "_opis": "chance = procentowa szansa wylosowania playlisty. Wartosci nie musza sumowac sie do 100 — program je znormalizuje. enabled=false wylacza playliste bez kasowania wpisu. minMinutes/maxMinutes (opcjonalne) nadpisuja globalna dlugosc sesji dla tej playlisty.",
+  "playlists": [
+    {
+      "name": "Spotify mix #1",
+      "url": "https://open.spotify.com/playlist/37i9dQZF1DX99QlO9EobD7",
+      "chance": 20,
+      "enabled": true
+    },
+    {
+      "name": "Top 50 - Global",
+      "url": "https://open.spotify.com/playlist/37i9dQZEVXbMDoHDwVN2tF",
+      "chance": 15,
+      "enabled": true
+    },
+    {
+      "name": "Top 50 - Polska",
+      "url": "https://open.spotify.com/playlist/37i9dQZEVXbN6itCcaL3Tt",
+      "chance": 20,
+      "enabled": true
+    },
+    {
+      "name": "Top 50 - USA",
+      "url": "https://open.spotify.com/playlist/37i9dQZEVXbLRQDuF5jeBp",
+      "chance": 10,
+      "enabled": true
+    },
+    {
+      "name": "Spotify mix #2",
+      "url": "https://open.spotify.com/playlist/37i9dQZF1DX49bSMRljsho",
+      "chance": 10,
+      "enabled": true
+    },
+    {
+      "name": "Playlista wlasna #1",
+      "url": "https://open.spotify.com/playlist/75VkgzDJM2OjEJ8iVmLRZL",
+      "chance": 15,
+      "enabled": true,
+      "minMinutes": 40,
+      "maxMinutes": 130
+    },
+    {
+      "name": "Playlista wlasna #2",
+      "url": "https://open.spotify.com/playlist/30VCkJdHzYsXr5fyeyMmPi",
+      "chance": 10,
+      "enabled": true
+    }
+  ]
+}

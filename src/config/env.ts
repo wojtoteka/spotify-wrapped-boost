@@ -1,0 +1,195 @@
+/**
+ * Wczytanie i walidacja konfiguracji z pliku .env.
+ * Wszystko poza adresem e-mail ma sensowne wartosci domyslne.
+ */
+import { config as loadDotenv } from 'dotenv';
+import { z } from 'zod';
+import { parseHHMM } from '../util/time.js';
+
+loadDotenv();
+
+/** "true"/"1"/"yes"/"on" -> true; puste -> wartosc domyslna. */
+const boolish = (defaultValue: boolean) =>
+  z
+    .string()
+    .optional()
+    .transform((raw) => {
+      if (raw === undefined || raw.trim() === '') return defaultValue;
+      return ['true', '1', 'yes', 'y', 'on', 'tak'].includes(raw.trim().toLowerCase());
+    });
+
+/** Liczba z .env z wartoscia domyslna dla pustego wpisu. */
+const numeric = (defaultValue: number) =>
+  z
+    .string()
+    .optional()
+    .transform((raw) => (raw === undefined || raw.trim() === '' ? defaultValue : Number(raw)))
+    .pipe(z.number({ invalid_type_error: 'oczekiwano liczby' }).finite());
+
+/** Tekst z .env z wartoscia domyslna dla pustego wpisu. */
+const text = (defaultValue: string) =>
+  z
+    .string()
+    .optional()
+    .transform((raw) => (raw === undefined || raw.trim() === '' ? defaultValue : raw.trim()));
+
+const EnvSchema = z.object({
+  // konto
+  SPOTIFY_EMAIL: z.string().trim().min(3, 'SPOTIFY_EMAIL jest wymagany').email('SPOTIFY_EMAIL musi byc poprawnym adresem e-mail'),
+  SPOTIFY_PASSWORD: text(''),
+
+  // przegladarka
+  HEADLESS: boolish(false),
+  BROWSER_CHANNEL: text('chrome'),
+  CHROME_EXECUTABLE_PATH: text(''),
+  MUTE_AUDIO: boolish(true),
+  NO_SANDBOX: boolish(true),
+  PROFILE_DIR: text('./data/profile'),
+  PLAYER_VOLUME: numeric(0.35).pipe(z.number().min(0).max(1)),
+  NAV_TIMEOUT_MS: numeric(60_000).pipe(z.number().int().min(5_000)),
+  SLOW_MO_MS: numeric(0).pipe(z.number().int().min(0)),
+
+  // pliki i logi
+  MUSIC_FILE: text('./music.json'),
+  DATA_DIR: text('./data'),
+  LOG_LEVEL: text('info').pipe(z.enum(['debug', 'info', 'warn', 'error'])),
+  LOG_FILE: text('./logs/app.log'),
+  TZ: text('Europe/Warsaw'),
+
+  // dlugosc sesji
+  SESSION_MIN_MINUTES: numeric(35).pipe(z.number().int().min(1)),
+  SESSION_MAX_MINUTES: numeric(110).pipe(z.number().int().min(1)),
+
+  // przerwy miedzy sesjami
+  BREAK_MIN_MINUTES: numeric(7).pipe(z.number().int().min(0)),
+  BREAK_MAX_MINUTES: numeric(40).pipe(z.number().int().min(0)),
+  LONG_BREAK_EVERY_SESSIONS: numeric(4).pipe(z.number().int().min(0)),
+  LONG_BREAK_MIN_MINUTES: numeric(70).pipe(z.number().int().min(0)),
+  LONG_BREAK_MAX_MINUTES: numeric(180).pipe(z.number().int().min(0)),
+
+  // przerwy w trakcie sluchania
+  MICRO_PAUSE_CHANCE: numeric(0.18).pipe(z.number().min(0).max(1)),
+  MICRO_PAUSE_MIN_SECONDS: numeric(20).pipe(z.number().int().min(1)),
+  MICRO_PAUSE_MAX_SECONDS: numeric(210).pipe(z.number().int().min(1)),
+  SKIP_TRACK_CHANCE: numeric(0.12).pipe(z.number().min(0).max(1)),
+
+  // symulacja urzadzen i zachowan czlowieka
+  PERSONAS_ENABLED: boolish(true),
+  SEEK_ENABLED: boolish(true),
+
+  // ustepowanie miejsca, gdy konto gra na innym urzadzeniu
+  YIELD_ON_FOREIGN_DEVICE: boolish(true),
+  YIELD_RECHECK_MINUTES: numeric(10).pipe(z.number().int().min(1).max(120)),
+
+  // limity dobowe i godziny ciszy
+  DAILY_MAX_LISTEN_MINUTES: numeric(600).pipe(z.number().int().min(1).max(1440)),
+  QUIET_HOURS_START: text('01:30'),
+  QUIET_HOURS_END: text('08:20'),
+  QUIET_HOURS_JITTER_MINUTES: numeric(40).pipe(z.number().int().min(0).max(180)),
+
+  // wybor playlist
+  NO_REPEAT_WINDOW: numeric(1).pipe(z.number().int().min(0)),
+  SHUFFLE: boolish(true),
+  REPEAT_CONTEXT: boolish(true),
+
+  // odpornosc na bledy
+  HEALTH_CHECK_MIN_SECONDS: numeric(45).pipe(z.number().int().min(10)),
+  HEALTH_CHECK_MAX_SECONDS: numeric(120).pipe(z.number().int().min(10)),
+  MAX_CONSECUTIVE_FAILURES: numeric(5).pipe(z.number().int().min(1)),
+  FAILURE_COOLDOWN_MINUTES: numeric(15).pipe(z.number().int().min(1)),
+
+  // OTP
+  OTP_FILE: text('./data/otp.txt'),
+  OTP_TIMEOUT_MINUTES: numeric(15).pipe(z.number().int().min(1)),
+
+  // panel webowy
+  PANEL: boolish(false),
+  PANEL_PORT: numeric(3000).pipe(z.number().int().min(1).max(65535)),
+  PANEL_HOST: text('127.0.0.1'),
+
+  // sterowanie z panelu — jak czesto worker sprawdza polecenia
+  CONTROL_POLL_SECONDS: numeric(15).pipe(z.number().int().min(5).max(300)),
+
+  // baza danych
+  DB_ENABLED: boolish(false),
+  DB_HOST: text('127.0.0.1'),
+  DB_PORT: numeric(3306).pipe(z.number().int().min(1).max(65535)),
+  DB_USER: text('spotify'),
+  DB_PASSWORD: text(''),
+  DB_NAME: text('spotify_wrapped_auto'),
+});
+
+export type Env = z.infer<typeof EnvSchema> & {
+  /** Godziny ciszy przeliczone na minuty od polnocy. */
+  quietStartMinute: number;
+  quietEndMinute: number;
+};
+
+export class ConfigError extends Error {}
+
+/**
+ * Dodatkowe reguly, ktorych nie da sie wyrazic pojedynczym polem schematu —
+ * glownie spojnosc par min/max.
+ */
+function assertConsistency(env: z.infer<typeof EnvSchema>): void {
+  const pairs: Array<[string, number, string, number]> = [
+    ['SESSION_MIN_MINUTES', env.SESSION_MIN_MINUTES, 'SESSION_MAX_MINUTES', env.SESSION_MAX_MINUTES],
+    ['BREAK_MIN_MINUTES', env.BREAK_MIN_MINUTES, 'BREAK_MAX_MINUTES', env.BREAK_MAX_MINUTES],
+    ['LONG_BREAK_MIN_MINUTES', env.LONG_BREAK_MIN_MINUTES, 'LONG_BREAK_MAX_MINUTES', env.LONG_BREAK_MAX_MINUTES],
+    ['MICRO_PAUSE_MIN_SECONDS', env.MICRO_PAUSE_MIN_SECONDS, 'MICRO_PAUSE_MAX_SECONDS', env.MICRO_PAUSE_MAX_SECONDS],
+    ['HEALTH_CHECK_MIN_SECONDS', env.HEALTH_CHECK_MIN_SECONDS, 'HEALTH_CHECK_MAX_SECONDS', env.HEALTH_CHECK_MAX_SECONDS],
+  ];
+
+  for (const [minName, minValue, maxName, maxValue] of pairs) {
+    if (minValue > maxValue) {
+      throw new ConfigError(`${minName} (${minValue}) nie moze byc wieksze niz ${maxName} (${maxValue})`);
+    }
+  }
+
+  if (env.SESSION_MIN_MINUTES > env.DAILY_MAX_LISTEN_MINUTES) {
+    throw new ConfigError(
+      `SESSION_MIN_MINUTES (${env.SESSION_MIN_MINUTES}) przekracza DAILY_MAX_LISTEN_MINUTES ` +
+        `(${env.DAILY_MAX_LISTEN_MINUTES}) — zadna sesja nigdy by sie nie zaczela`,
+    );
+  }
+
+  // panel rozmawia z workerem wylacznie przez baze, wiec bez bazy nie ma panelu
+  if (env.PANEL && !env.DB_ENABLED) {
+    throw new ConfigError(
+      'PANEL=true wymaga DB_ENABLED=true — panel wymienia dane z workerem przez baze danych. ' +
+        'Ustaw DB_ENABLED=true i uzupelnij DB_HOST/DB_USER/DB_PASSWORD/DB_NAME.',
+    );
+  }
+
+  if (env.PANEL_HOST !== '127.0.0.1' && env.PANEL_HOST !== '0.0.0.0' && env.PANEL_HOST !== 'localhost') {
+    throw new ConfigError(
+      `PANEL_HOST musi byc 127.0.0.1 (tylko lokalnie) albo 0.0.0.0 (z sieci), a jest "${env.PANEL_HOST}"`,
+    );
+  }
+}
+
+let cached: Env | null = null;
+
+/** Zwraca zwalidowana konfiguracje (wynik jest cache'owany). */
+export function loadEnv(): Env {
+  if (cached) return cached;
+
+  const parsed = EnvSchema.safeParse(process.env);
+  if (!parsed.success) {
+    const details = parsed.error.issues
+      .map((issue) => `  - ${issue.path.join('.') || '(root)'}: ${issue.message}`)
+      .join('\n');
+    throw new ConfigError(`Bledna konfiguracja w pliku .env:\n${details}`);
+  }
+
+  assertConsistency(parsed.data);
+
+  const quietStartMinute = parseHHMM(parsed.data.QUIET_HOURS_START);
+  const quietEndMinute = parseHHMM(parsed.data.QUIET_HOURS_END);
+
+  // strefa czasowa musi byc ustawiona zanim cokolwiek policzy godziny lokalne
+  process.env.TZ = parsed.data.TZ;
+
+  cached = { ...parsed.data, quietStartMinute, quietEndMinute };
+  return cached;
+}
