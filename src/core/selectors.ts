@@ -1,0 +1,179 @@
+/**
+ * Selektory interfejsu Spotify Web Player.
+ *
+ * Spotify potrafi zmienic layout z dnia na dzien, dlatego kazdy element ma
+ * liste kandydatow probowanych po kolei. Priorytet maja atrybuty `data-testid`,
+ * bo sa niezalezne od jezyka interfejsu — teksty w `aria-label` roznia sie
+ * miedzy wersja polska a angielska.
+ */
+
+export const SELECTORS = {
+  /** Baner zgody na cookies (OneTrust). */
+  cookieAccept: [
+    '#onetrust-accept-btn-handler',
+    'button#onetrust-accept-btn-handler',
+    '[data-testid="cookie-banner-accept"]',
+  ],
+
+  /** Rozne modale/nakladki blokujace interfejs po zaladowaniu. */
+  dismissDialog: [
+    'button[data-testid="dismiss-button"]',
+    'button[aria-label="Close"]',
+    'button[aria-label="Zamknij"]',
+    '[data-testid="modal-close-button"]',
+  ],
+
+  /** Przycisk logowania na stronie glownej web playera. */
+  loginEntry: [
+    'button[data-testid="login-button"]',
+    'a[data-testid="login-button"]',
+    '[data-testid="login-button"]',
+  ],
+
+  /** Formularz logowania na accounts.spotify.com. */
+  loginUsername: [
+    '#login-username',
+    'input[data-testid="login-username"]',
+    'input[name="username"]',
+    'input[autocomplete="username"]',
+    'form input[type="email"]',
+  ],
+  loginPassword: [
+    '#login-password',
+    'input[data-testid="login-password"]',
+    'input[name="password"]',
+    'input[type="password"]',
+  ],
+  loginSubmit: [
+    '#login-button',
+    'button[data-testid="login-button"]',
+    'button[type="submit"]',
+  ],
+
+  /** Przelaczenie na logowanie kodem jednorazowym. */
+  otpOption: [
+    'button[data-testid="login-with-otp"]',
+    'button:has-text("one-time code")',
+    'button:has-text("kodem jednorazowym")',
+    'button:has-text("kod jednorazowy")',
+    'a:has-text("one-time code")',
+  ],
+
+  /** Przelaczenie na logowanie haslem, gdy Spotify domyslnie proponuje kod. */
+  passwordOption: [
+    'button[data-testid="login-with-password"]',
+    'button:has-text("Log in with a password")',
+    'button:has-text("Zaloguj sie haslem")',
+    'button:has-text("haslem")',
+  ],
+
+  /** Pole (lub pola) na kod jednorazowy. */
+  otpInput: [
+    'input[autocomplete="one-time-code"]',
+    'input[data-testid="one-time-code-input"]',
+    'input[name="code"]',
+    'input[name="otp"]',
+    'input[inputmode="numeric"]',
+  ],
+
+  /** Checkbox zapamietania sesji — przedluza jej zycie. */
+  rememberMe: [
+    'input#login-remember',
+    'input[data-testid="login-remember-me"]',
+    'input[name="remember"]',
+  ],
+
+  /** Awatar uzytkownika — dowod, ze jestesmy zalogowani. */
+  userWidget: [
+    'button[data-testid="user-widget-link"]',
+    '[data-testid="user-widget-link"]',
+    '[data-testid="user-widget-avatar"]',
+    'figure[data-testid="user-widget-avatar"]',
+  ],
+
+  /** Duzy zielony przycisk odtwarzania na stronie playlisty. */
+  playlistPlay: [
+    'button[data-testid="play-button"]',
+    '[data-testid="action-bar-row"] button[data-testid="play-button"]',
+    'button[data-testid="play-pause-button"]',
+  ],
+
+  /** Przycisk play/pause na dolnym pasku sterowania. */
+  playPause: [
+    'button[data-testid="control-button-playpause"]',
+    '[data-testid="playback-control"] button[data-testid="control-button-playpause"]',
+  ],
+
+  shuffle: [
+    'button[data-testid="shuffle-button"]',
+    'button[data-testid="control-button-shuffle"]',
+  ],
+
+  repeat: [
+    'button[data-testid="control-button-repeat"]',
+    'button[data-testid="repeat-button"]',
+  ],
+
+  skipForward: [
+    'button[data-testid="control-button-skip-forward"]',
+    'button[data-testid="control-button-next"]',
+  ],
+
+  /** Widget "teraz odtwarzane" w lewym dolnym rogu. */
+  nowPlayingWidget: ['[data-testid="now-playing-widget"]'],
+
+  nowPlayingTitle: [
+    '[data-testid="now-playing-widget"] [data-testid="context-item-link"]',
+    '[data-testid="context-item-link"]',
+    '[data-testid="nowplaying-track-link"]',
+  ],
+
+  nowPlayingArtist: [
+    '[data-testid="now-playing-widget"] [data-testid="context-item-info-artist"]',
+    '[data-testid="context-item-info-artist"]',
+  ],
+
+  /**
+   * Licznik pozycji w utworze (np. "1:23").
+   * To najpewniejszy, niezalezny od jezyka wskaznik odtwarzania: jesli wartosc
+   * rosnie miedzy dwoma odczytami, to muzyka faktycznie leci. Sprawdzanie
+   * aria-label przycisku play/pause zawodzi przy zmianie jezyka konta.
+   */
+  playbackPosition: [
+    '[data-testid="playback-position"]',
+    '[data-testid="playback-progressbar"] + div',
+  ],
+
+  /** Suwak glosnosci. */
+  volumeBar: ['[data-testid="volume-bar"]'],
+
+  /** Pasek postepu utworu — klikniecie w niego przewija w obrebie piosenki. */
+  progressBar: [
+    '[data-testid="playback-progressbar"] [data-testid="progress-bar"]',
+    '[data-testid="playback-progressbar"]',
+    '[data-testid="progress-bar"]',
+  ],
+
+  /** Calkowita dlugosc biezacego utworu. */
+  playbackDuration: ['[data-testid="playback-duration"]'],
+
+  /**
+   * Pasek "Odtwarzanie na <urzadzenie>", ktory Spotify pokazuje, gdy muzyka
+   * gra na innym sprzecie tego samego konta. To sygnal, ze wlasciciel konta
+   * wlasnie sam czegos slucha i program ma ustapic mu miejsca.
+   */
+  connectBar: [
+    '[data-testid="connect-bar"]',
+    '[data-testid="connect-device-banner"]',
+    'div:has-text("Playing on")[class*="connect"]',
+  ],
+
+  /** Przycisk wyboru urzadzenia — jego aria-label zdradza aktywny sprzet. */
+  devicePicker: [
+    'button[data-testid="control-button-connect-device-picker"]',
+    'button[data-testid="control-device-picker"]',
+    'button[aria-label*="Connect to a device"]',
+  ],
+} as const;
+
+export type SelectorKey = keyof typeof SELECTORS;
