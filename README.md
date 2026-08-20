@@ -1,0 +1,425 @@
+# spotify-wrapped-auto
+
+Automat, który odtwarza wybrane playlisty Spotify na serwerze i robi to tak,
+żeby wyglądało to jak słuchanie przez człowieka — z przerwami, ciszą nocną,
+limitem dobowym i losowym doborem playlist. Do tego panel webowy ze
+statystykami i ręcznym wstrzymywaniem.
+
+Napisane w TypeScripcie: worker na Node.js + Playwright, panel na Next.js 15
+z Auth.js, historia w MySQL/MariaDB.
+
+---
+
+## ⚠️ Przeczytaj zanim uruchomisz
+
+**To jest projekt edukacyjny.** Automatyzowanie odtwarzania po to, żeby nabić
+statystyki, narusza [Regulamin Spotify](https://www.spotify.com/legal/end-user-agreement/)
+— punkt o „artificial streaming". Realne konsekwencje:
+
+- Spotify wykrywa takie wzorce i **może zawiesić lub skasować konto**,
+- sztuczne odtworzenia bywają **wykluczane z Wrapped** i z rozliczeń,
+- każde odtworzenie przesuwa realne pieniądze w puli tantiem — to nie jest
+  działanie bez ofiar.
+
+Żadne z zabezpieczeń w tym repozytorium nie daje gwarancji, że odtwarzanie
+zostanie uznane za naturalne. Robisz to na własne konto i własną
+odpowiedzialność.
+
+---
+
+## Spis treści
+
+- [Co to robi](#co-to-robi)
+- [Jak to działa](#jak-to-działa)
+- [Wymagania](#wymagania)
+- [Instalacja na VPS](#instalacja-na-vps)
+- [Konfiguracja](#konfiguracja)
+- [Playlisty i procenty](#playlisty-i-procenty)
+- [Panel](#panel)
+- [Uruchamianie](#uruchamianie)
+- [Zabezpieczenia](#zabezpieczenia)
+- [Persony urządzeń](#persony-urządzeń)
+- [Rozwiązywanie problemów](#rozwiązywanie-problemów)
+- [Struktura projektu](#struktura-projektu)
+
+---
+
+## Co to robi
+
+- Loguje się na Twoje konto Spotify — **kodem jednorazowym z e-maila**
+  (albo hasłem, jeśli je podasz). Sesja zostaje w profilu przeglądarki, więc
+  kod jest potrzebny raz.
+- Losuje playlistę z `music.json` z uwzględnieniem **procentowej szansy**
+  przypisanej każdej z nich. Ta sama playlista **nie zagra dwa razy pod rząd**.
+- Gra sesję o losowej długości, robi krótkie przerwy w trakcie, czasem pomija
+  utwór, czasem przewija w środku piosenki.
+- Po sesji robi przerwę, co kilka sesji dłuższą.
+- W nocy milknie, a granice ciszy **codziennie losowo się przesuwają**.
+- Pilnuje twardego **limitu minut na dobę**.
+- Kiedy zaczniesz słuchać sam na telefonie albo głośniku — **ustępuje** i
+  sprawdza co 10 minut, czy może wrócić. Nigdy nie przejmuje odtwarzania siłą.
+- Dźwięk jest wyciszony na poziomie przeglądarki — serwer nie potrzebuje karty
+  dźwiękowej.
+- Przy `PANEL=true` dostajesz panel: co teraz gra, ile minut dziś, najczęściej
+  odtwarzane utwory i playlisty, edytor `music.json`, podgląd logów oraz
+  wstrzymanie na 5 / 10 / 30 / 60 minut, własny czas albo bezterminowo.
+
+## Jak to działa
+
+```
+┌──────────────┐   tabela control    ┌──────────────┐
+│    PANEL     │ ──────────────────► │    WORKER    │
+│  (Next.js)   │                     │  (Node.js)   │
+│              │ ◄────────────────── │              │
+└──────┬───────┘  worker_status,     └──────┬───────┘
+       │          listening_sessions,       │  Playwright
+       │          track_plays, events       │  + Chrome (Widevine)
+       │                                    ▼
+       │  music.json (odczyt/zapis)   ┌──────────────┐
+       └───────────────────────────►  │   Spotify    │
+                                      │  Web Player  │
+                                      └──────────────┘
+```
+
+Panel i worker to **dwa osobne procesy**, które nie rozmawiają po sieci.
+Wszystko idzie przez bazę: panel zapisuje polecenie do tabeli `control`,
+worker odpytuje ją co kilkanaście sekund. Dzięki temu polecenie przetrwa
+restart którejkolwiek ze stron, a panel nie musi wiedzieć, gdzie stoi worker.
+
+Plik `music.json` jest wspólny — panel go zapisuje, worker śledzi czas
+modyfikacji co 10 sekund i przeładowuje listę **bez restartu**.
+
+### Dlaczego zwykły Chrome, a nie tryb headless
+
+Spotify odtwarza muzykę przez EME/Widevine (DRM). Chromium dostarczany
+z Playwrightem nie ma modułu Widevine, a tryb headless psuje go nawet
+w prawdziwym Chrome. Dlatego:
+
+- zależnością jest `playwright-core` (nie pobiera własnych przeglądarek),
+- na serwerze instaluje się `google-chrome-stable`,
+- Chrome działa **normalnie, w oknie** — tyle że na wirtualnym ekranie Xvfb,
+  którego nikt nie ogląda.
+
+## Wymagania
+
+| Element | Wersja | Uwagi |
+|---|---|---|
+| Node.js | ≥ 20 (zalecane 22) | |
+| Google Chrome | dowolna aktualna | **nie** Chromium — brak Widevine |
+| Xvfb | dowolna | wirtualny ekran na serwerze |
+| Spotify | **Premium** | konto darmowe dostaje reklamy i ograniczenia web playera |
+| MySQL / MariaDB | 8.0 / 10.5+ | tylko przy `PANEL=true` |
+| RAM | ~1 GB wolnego | Chrome plus panel |
+
+> **Uwaga o systemie plików:** panelu nie da się zbudować na wolumenie exFAT —
+> Next.js wywołuje `readlink`, którego exFAT nie obsługuje. Trzymaj projekt na
+> ext4 (Linux) albo NTFS (Windows).
+
+## Instalacja na VPS
+
+```bash
+git clone <adres-repozytorium> spotify-wrapped-auto
+cd spotify-wrapped-auto
+
+# instaluje Node, Chrome, Xvfb, PM2 i opcjonalnie MariaDB
+sudo bash scripts/setup-vps.sh
+```
+
+Potem, już jako zwykły użytkownik:
+
+```bash
+cp .env.example .env
+nano .env                 # e-mail, ewentualnie baza i AUTH_SECRET
+
+npm ci
+npm run build
+npm run check             # kontrola konfiguracji, nic nie uruchamia
+npm run login             # jednorazowe logowanie kodem z e-maila
+```
+
+Przy `PANEL=true` dochodzi jeszcze:
+
+```bash
+npm run db:init                                   # tabele
+npm run panel:user -- ty@example.com twoje-haslo  # konto do panelu
+npm --prefix panel ci
+npm --prefix panel run build
+```
+
+I start:
+
+```bash
+pm2 start ecosystem.config.cjs
+pm2 save && pm2 startup     # start po restarcie maszyny
+pm2 logs swa-worker
+```
+
+## Konfiguracja
+
+Wszystko siedzi w jednym pliku `.env` — również ustawienia panelu.
+
+### Konto
+
+| Zmienna | Domyślnie | Znaczenie |
+|---|---|---|
+| `SPOTIFY_EMAIL` | — | **wymagane.** Adres konta Spotify |
+| `SPOTIFY_PASSWORD` | puste | Puste = logowanie kodem z e-maila (zalecane) |
+
+### Rytm dnia
+
+| Zmienna | Domyślnie | Znaczenie |
+|---|---|---|
+| `SESSION_MIN_MINUTES` / `SESSION_MAX_MINUTES` | 35 / 110 | Długość jednej sesji |
+| `BREAK_MIN_MINUTES` / `BREAK_MAX_MINUTES` | 7 / 40 | Przerwa między sesjami |
+| `LONG_BREAK_EVERY_SESSIONS` | 4 | Co ile sesji dłuższa przerwa |
+| `LONG_BREAK_MIN_MINUTES` / `..._MAX_...` | 70 / 180 | Długość dłuższej przerwy |
+| `MICRO_PAUSE_CHANCE` | 0.18 | Szansa na krótką pauzę w trakcie słuchania |
+| `MICRO_PAUSE_MIN_SECONDS` / `..._MAX_...` | 20 / 210 | Długość takiej pauzy |
+| `SKIP_TRACK_CHANCE` | 0.12 | Szansa na pominięcie utworu |
+| `DAILY_MAX_LISTEN_MINUTES` | 600 | Twardy limit minut na dobę |
+| `QUIET_HOURS_START` / `QUIET_HOURS_END` | 01:30 / 08:20 | Cisza nocna |
+| `QUIET_HOURS_JITTER_MINUTES` | 40 | Codzienne losowe przesunięcie granic |
+
+### Losowanie i zachowanie
+
+| Zmienna | Domyślnie | Znaczenie |
+|---|---|---|
+| `NO_REPEAT_WINDOW` | 1 | Ile ostatnich playlist jest zablokowanych. `1` = brak powtórek pod rząd |
+| `SHUFFLE` | true | Tryb losowy w playliście |
+| `REPEAT_CONTEXT` | true | Powtarzanie całej playlisty |
+| `PERSONAS_ENABLED` | true | Symulacja różnych urządzeń |
+| `SEEK_ENABLED` | true | Przewijanie w obrębie utworu |
+| `YIELD_ON_FOREIGN_DEVICE` | true | Ustępowanie, gdy słuchasz sam |
+| `YIELD_RECHECK_MINUTES` | 10 | Co ile sprawdzać, czy można wrócić |
+
+### Przeglądarka
+
+| Zmienna | Domyślnie | Znaczenie |
+|---|---|---|
+| `HEADLESS` | false | **Zostaw `false`.** Widevine nie działa bezokiennie |
+| `BROWSER_CHANNEL` | chrome | `chrome`, `chrome-beta` albo `msedge` |
+| `CHROME_EXECUTABLE_PATH` | puste | Ręczna ścieżka, gdy autowykrywanie zawiedzie |
+| `MUTE_AUDIO` | true | Wyciszenie na poziomie przeglądarki |
+| `NO_SANDBOX` | true | Wymagane, gdy proces działa jako root |
+| `PROFILE_DIR` | ./data/profile | Trwały profil — tu żyje sesja logowania |
+
+### Panel i baza
+
+| Zmienna | Domyślnie | Znaczenie |
+|---|---|---|
+| `PANEL` | false | `true` włącza panel i wymusza `DB_ENABLED=true` |
+| `PANEL_PORT` | 3000 | Port panelu |
+| `PANEL_HOST` | 127.0.0.1 | `127.0.0.1` = tylko lokalnie, `0.0.0.0` = z sieci |
+| `AUTH_SECRET` | — | Sekret sesji. `openssl rand -base64 32` |
+| `CONTROL_POLL_SECONDS` | 15 | Jak szybko worker reaguje na polecenia z panelu |
+| `DB_ENABLED` | false | Zapis historii do bazy |
+| `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | | Dostęp do bazy |
+
+## Playlisty i procenty
+
+`music.json` — obok każdej playlisty wpisujesz `chance`, czyli procentową
+szansę jej wylosowania:
+
+```json
+{
+  "playlists": [
+    {
+      "name": "Top 50 - Polska",
+      "url": "https://open.spotify.com/playlist/37i9dQZEVXbN6itCcaL3Tt",
+      "chance": 20,
+      "enabled": true
+    },
+    {
+      "name": "Playlista własna",
+      "url": "https://open.spotify.com/playlist/75VkgzDJM2OjEJ8iVmLRZL",
+      "chance": 15,
+      "enabled": true,
+      "minMinutes": 40,
+      "maxMinutes": 130
+    }
+  ]
+}
+```
+
+| Pole | Wymagane | Znaczenie |
+|---|---|---|
+| `name` | tak | Nazwa w logach i panelu — czysto opisowa |
+| `url` | tak | Adres, `spotify:playlist:ID` albo samo ID. Parametr `?si=...` jest usuwany |
+| `chance` | tak | Szansa w procentach |
+| `enabled` | nie | `false` wyłącza wpis bez kasowania |
+| `minMinutes` / `maxMinutes` | nie | Nadpisują globalną długość sesji dla tej playlisty |
+
+**Procenty nie muszą sumować się do 100** — program normalizuje je
+proporcjonalnie i pokazuje realny udział (`npm run check` albo zakładka
+Playlisty w panelu). Dwie playlisty o `chance: 30` i `chance: 10` dadzą
+75% i 25%.
+
+## Panel
+
+Ustaw `PANEL=true` i `DB_ENABLED=true`, załóż tabele (`npm run db:init`)
+i konto (`npm run panel:user -- e-mail hasło`).
+
+**Pulpit** — stan aplikacji odświeżany co 5 sekund, aktualny utwór, playlista
+i urządzenie, licznik minut na tle limitu dobowego, ostatnie sesje oraz
+sterowanie: pauza na 5 / 10 / 30 / 60 minut, własny czas albo do odwołania,
+plus natychmiastowe wznowienie.
+
+**Statystyki** — łącznie przesłuchane minuty w przeliczeniu na godziny i dni,
+najczęściej odtwarzane utwory i playlisty, podział na urządzenia, słupki dzień
+po dniu. Zakres: 7 / 30 / 90 dni albo cała historia.
+
+**Playlisty** — edytor `music.json` prosto w przeglądarce, z podglądem
+realnych procentów i kopią zapasową `.bak` przed każdym zapisem.
+
+**Logi** — ostatnie 400 linii pliku logu z filtrem po poziomie oraz zdarzenia
+z bazy (starty, przerwy, konflikty urządzeń, błędy).
+
+### Dostęp do panelu
+
+Domyślnie `PANEL_HOST=127.0.0.1` — panel nie wychodzi poza serwer. Najprościej
+dostać się do niego tunelem SSH:
+
+```bash
+ssh -L 3000:127.0.0.1:3000 uzytkownik@adres-serwera
+# potem http://127.0.0.1:3000 na swoim komputerze
+```
+
+Jeśli ustawisz `PANEL_HOST=0.0.0.0`, panel jest widoczny z sieci — postaw go
+wtedy za reverse proxy z HTTPS i ogranicz dostęp firewallem. Panel wysyła
+`X-Frame-Options: DENY`, `noindex` i nie ujawnia, czy dany adres e-mail
+istnieje, ale to nie zastępuje szyfrowania połączenia.
+
+## Uruchamianie
+
+| Polecenie | Co robi |
+|---|---|
+| `npm run check` | Kontrola konfiguracji, nic nie uruchamia |
+| `npm run login` | Jednorazowe logowanie i zapis sesji w profilu |
+| `npm run dev` | Worker z kodu źródłowego (tsx) |
+| `npm run build` && `npm start` | Worker z `dist/` |
+| `npm run db:init` | Zakłada tabele (idempotentne) |
+| `npm run panel:user -- <e-mail> <hasło>` | Zakłada lub zmienia konto do panelu |
+| `npm run panel:dev` | Panel w trybie deweloperskim |
+| `npm run panel:build` / `npm run panel:start` | Panel produkcyjnie |
+
+### Kod z e-maila na serwerze bez konsoli
+
+Pod PM2 stdin nie jest interaktywny. Kod można wtedy podać plikiem — worker
+nasłuchuje na oba kanały jednocześnie:
+
+```bash
+echo 123456 > data/otp.txt
+```
+
+Plik jest kasowany od razu po odczycie.
+
+### Restart po awarii
+
+Dwa poziomy:
+
+- błędy przewidywalne (Spotify, sieć, przeglądarka) łapie sama pętla — po nich
+  worker wymienia przeglądarkę i próbuje dalej, a po serii niepowodzeń robi
+  15-minutową przerwę,
+- wyjątek nieobsłużony kończy proces kodem 1, a PM2 podnosi go z rosnącym
+  opóźnieniem. Proces, który nie wie, w jakim jest stanie, jest gorszy niż
+  proces zrestartowany.
+
+## Zabezpieczenia
+
+Wbudowane reguły, które mają utrudnić rozpoznanie automatu:
+
+| Zabezpieczenie | Po co |
+|---|---|
+| Cisza nocna z losowym przesunięciem granic | Stała godzina zasypiania co do minuty widać w każdym raporcie |
+| Twardy limit minut na dobę | Sufit, którego nie da się przekroczyć nawet przy błędnej konfiguracji |
+| Długości sesji z rozkładu normalnego | Człowiek nie słucha równych bloków po 60 minut |
+| Dłuższe przerwy co kilka sesji | Odpowiednik wyjścia z domu |
+| Brak powtórek playlisty pod rząd | Pętla na jednej playliście to najbardziej maszynowy wzorzec |
+| Ustępowanie innym urządzeniom | Dwa równoległe strumienie z jednego konta to jasny sygnał |
+| Blokada drugiej instancji | Dwie kopie na jednym koncie — jak wyżej |
+| Stan zapisywany na dysk | Restart nie zeruje licznika minut |
+| Ostrzeżenia w `npm run check` | Krzyczy, gdy limit dobowy zjada ponad 85% doby |
+
+Nie ma tu obietnicy skuteczności — to są utrudnienia, nie gwarancje.
+
+## Persony urządzeń
+
+Przy `PERSONAS_ENABLED=true` każda sesja dostaje wylosowaną „personę": JBL
+Flip 6, Galaxy Buds2 Pro, Sony WH-1000XM4, Galaxy S23, laptop, JBL Charge 5
+albo telewizor Samsung. Persona zmienia **styl słuchania**:
+
+- głośnik gra długo i rzadko ktoś przy nim skacze po utworach,
+- słuchawki douszne to krótsze sesje i dużo pomijania,
+- telefon — najkrótsze zrywy i najwięcej przewijania,
+- sprzęt pasujący do aktualnej pory dnia ma trzykrotnie większą szansę
+  (o 8 rano częściej wypadną słuchawki niż telewizor).
+
+Persona jest zapisywana w historii i widać ją w panelu w podziale na
+urządzenia.
+
+> **Uczciwie:** nazwy urządzenia w Spotify Connect **nie da się podmienić**
+> z poziomu web playera — Spotify zawsze zaraportuje „Web Player (Chrome)".
+> Persona nie kłamie więc co do sprzętu; kształtuje wyłącznie wzorzec
+> zachowania, a to on odróżnia człowieka od skryptu.
+
+## Rozwiązywanie problemów
+
+**Muzyka nie startuje, w logach `Nie udalo sie uruchomic odtwarzania`**
+Najczęściej brak Widevine. Sprawdź, czy działa prawdziwy Chrome
+(`google-chrome-stable --version`), a nie Chromium, i czy `HEADLESS=false`.
+Sprawdź też, czy konto ma Premium.
+
+**`Nie znalazlem pola na adres e-mail`**
+Spotify zmienił formularz logowania albo pokazał captchę. Uruchom
+`npm run login` z widocznym oknem (lokalnie albo przez VNC do Xvfb) i przejdź
+logowanie ręcznie — sesja zapisze się w profilu.
+
+**Worker startuje i od razu kończy z kodem 3**
+Działa druga instancja. Sprawdź `pm2 list`; jeśli żadnej nie ma, skasuj
+osierocony `data/worker.lock`.
+
+**Panel pokazuje „Brak kontaktu"**
+Worker nie zaktualizował statusu od 5 minut. `pm2 logs swa-worker`.
+
+**Panel nie chce się zbudować, `EISDIR: readlink`**
+Projekt leży na exFAT. Przenieś go na ext4 albo NTFS.
+
+**Godziny w logach się nie zgadzają**
+Ustaw `TZ` w `.env` (np. `Europe/Warsaw`) — worker liczy ciszę nocną
+i limit dobowy według czasu lokalnego.
+
+## Struktura projektu
+
+```
+.
+├── src/                      worker
+│   ├── config/               walidacja .env i music.json
+│   ├── core/
+│   │   ├── browser.ts        uruchomienie Chrome
+│   │   ├── auth.ts           logowanie (kod z e-maila / hasło)
+│   │   ├── player.ts         sterowanie web playerem
+│   │   ├── persona.ts        persony urządzeń
+│   │   ├── picker.ts         losowanie ważone + blokada powtórek
+│   │   ├── scheduler.ts      cisza nocna, przerwy, limit
+│   │   ├── state.ts          trwały stan między restartami
+│   │   └── orchestrator.ts   główna pętla
+│   ├── db/                   schemat i zapis historii
+│   ├── util/                 logger, losowość, czas, blokada, OTP
+│   └── cli/                  check, login, db:init, panel:user
+├── panel/                    panel Next.js
+│   └── src/
+│       ├── app/              strony i trasy API
+│       ├── components/       pulpit, edytor playlist
+│       └── lib/              auth, baza, statystyki, sterowanie
+├── scripts/setup-vps.sh      przygotowanie serwera
+├── ecosystem.config.cjs      PM2: Xvfb + worker + panel
+├── music.json                playlisty i procenty
+└── .env.example              wzorzec konfiguracji
+```
+
+## Licencja
+
+MIT — patrz [LICENSE](LICENSE).
+
+Licencja dotyczy kodu. Nie jest zgodą na łamanie regulaminu Spotify ani
+obietnicą, że użycie tego programu pozostanie bez konsekwencji dla konta.
