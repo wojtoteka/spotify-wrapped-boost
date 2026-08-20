@@ -14,3 +14,10 @@ logs/
 .DS_Store
 Thumbs.db
 *.log
+
+# panel (Next.js)
+panel/.next/
+panel/node_modules/
+panel/next-env.d.ts
+panel/tsconfig.tsbuildinfo
+music.json.bak
