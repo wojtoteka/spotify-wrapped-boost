@@ -36,6 +36,7 @@ odpowiedzialność.
 - [Konfiguracja](#konfiguracja)
 - [Playlisty i procenty](#playlisty-i-procenty)
 - [Panel](#panel)
+- [Podgląd bez uruchamiania](#podgląd-bez-uruchamiania)
 - [Uruchamianie](#uruchamianie)
 - [Zabezpieczenia](#zabezpieczenia)
 - [Persony urządzeń](#persony-urządzeń)
@@ -288,6 +289,25 @@ Jeśli ustawisz `PANEL_HOST=0.0.0.0`, panel jest widoczny z sieci — postaw go
 wtedy za reverse proxy z HTTPS i ogranicz dostęp firewallem. Panel wysyła
 `X-Frame-Options: DENY`, `noindex` i nie ujawnia, czy dany adres e-mail
 istnieje, ale to nie zastępuje szyfrowania połączenia.
+
+## Podgląd bez uruchamiania
+
+W repozytorium leżą dwa samodzielne pliki HTML — otwierasz je podwójnym
+kliknięciem, bez bazy, workera i Next.js:
+
+| Plik | Co pokazuje |
+|---|---|
+| `podglad-login.html` | Ekran logowania wraz z komunikatem błędu |
+| `podglad-panel.html` | Cały panel — wszystkie cztery zakładki, przełączane na górze |
+
+Oba mają działający przełącznik motywu jasny/ciemny. Dane są zmyślone, przyciski
+nic nie robią. Arkusz stylów jest wklejany bez zmian z `panel/src/app/globals.css`,
+więc podgląd nie rozjeżdża się z panelem. Po zmianach w stylach wygeneruj je
+ponownie:
+
+```bash
+npm run podglad
+```
 
 ## Uruchamianie
 

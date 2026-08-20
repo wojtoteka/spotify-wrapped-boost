@@ -18,7 +18,8 @@
     "panel:dev": "npm --prefix panel run dev",
     "panel:build": "npm --prefix panel run build",
     "panel:start": "npm --prefix panel run start",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "podglad": "node scripts/generuj-podglad.mjs"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

@@ -1,0 +1,1459 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Podglad panelu — spotify-wrapped-auto</title>
+<!--
+  PODGLAD STATYCZNY - ten plik nie laczy sie z niczym i niczego nie zapisuje.
+
+  Arkusz nizej jest wklejony bez zmian z panel/src/app/globals.css, a napisy
+  pochodza z prawdziwych komponentow panelu. Dane sa zmyslone.
+
+  Wygenerowany przez scripts/generuj-podglad.mjs — po zmianach w stylach
+  albo w komponentach uruchom:  npm run podglad
+-->
+<style>
+/*
+  Panel spotify-wrapped-auto.
+
+  Zalozenie: narzedzie, nie strona reklamowa. Zadnych animacji, cieni ani
+  gradientow — wlosowe kreski zamiast obramowan kart, jeden maly promien
+  zaokraglenia, jeden kolor akcentu uzywany oszczednie. Wszystko ma byc
+  czytelne na telefonie przez tunel SSH o drugiej w nocy.
+*/
+
+:root {
+  --bg: #ffffff;
+  --surface: #fafafa;
+  --surface-alt: #f2f2f2;
+  --text: #16181d;
+  --text-muted: #63676f;
+  --text-faint: #8b8f97;
+  --rule: #dcdee2;
+  --accent: #10794f;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(16, 121, 79, 0.1);
+  --good: #10794f;
+  --warn: #9a6407;
+  --bad: #a32c22;
+  --idle: #63676f;
+
+  --radius: 3px;
+  --hairline: 1px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --font-body: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+/*
+  Motyw ciemny zapisany dwa razy: raz dla ustawienia systemowego, raz dla
+  wyboru recznego. Drugi blok stoi nizej, wiec wygrywa — i dlatego przelacznik
+  dziala w obie strony, takze gdy system mowi co innego.
+*/
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131417;
+    --surface: #1a1c20;
+    --surface-alt: #212429;
+    --text: #e6e8ec;
+    --text-muted: #9aa0aa;
+    --text-faint: #6f757e;
+    --rule: #2c3037;
+    --accent: #3ec98a;
+    --on-accent: #0d1a14;
+    --accent-soft: rgba(62, 201, 138, 0.14);
+    --good: #3ec98a;
+    --warn: #e0a94a;
+    --bad: #e8756a;
+    --idle: #9aa0aa;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #131417;
+  --surface: #1a1c20;
+  --surface-alt: #212429;
+  --text: #e6e8ec;
+  --text-muted: #9aa0aa;
+  --text-faint: #6f757e;
+  --rule: #2c3037;
+  --accent: #3ec98a;
+  --on-accent: #0d1a14;
+  --accent-soft: rgba(62, 201, 138, 0.14);
+  --good: #3ec98a;
+  --warn: #e0a94a;
+  --bad: #e8756a;
+  --idle: #9aa0aa;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Zadnych przejsc w calym panelu — to swiadoma decyzja, nie przeoczenie. */
+* {
+  transition: none !important;
+  animation: none !important;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+h1 {
+  font-size: 20px;
+}
+
+h2 {
+  font-size: 16px;
+}
+
+h3 {
+  font-size: 14px;
+}
+
+/* ------------------------------------------------------------------ uklad */
+
+.shell {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 var(--space-4) var(--space-6);
+}
+
+.topbar {
+  border-bottom: var(--hairline) solid var(--rule);
+  background: var(--surface);
+  margin-bottom: var(--space-5);
+}
+
+.topbar-inner {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.brand {
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.brand span {
+  color: var(--text-faint);
+  font-weight: 400;
+  font-size: 12px;
+  display: block;
+}
+
+.nav {
+  display: flex;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.nav a {
+  color: var(--text-muted);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius);
+  border: var(--hairline) solid transparent;
+}
+
+.nav a:hover {
+  background: var(--surface-alt);
+  text-decoration: none;
+}
+
+.nav a[aria-current="page"] {
+  color: var(--text);
+  border-color: var(--rule);
+  background: var(--bg);
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------------ karty */
+
+.card {
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.card-head p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.grid-2 {
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+
+.grid-4 {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+/* ---------------------------------------------------------------- kafelki */
+
+.tile {
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--bg);
+  padding: var(--space-3);
+}
+
+.tile-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.tile-value {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-top: var(--space-1);
+}
+
+.tile-note {
+  font-size: 12px;
+  color: var(--text-faint);
+  margin-top: var(--space-1);
+}
+
+/* ----------------------------------------------------------------- status */
+
+.status-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+  font-size: 17px;
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--idle);
+}
+
+.dot-good {
+  background: var(--good);
+}
+.dot-warn {
+  background: var(--warn);
+}
+.dot-bad {
+  background: var(--bad);
+}
+.dot-idle {
+  background: var(--idle);
+}
+
+.status-detail {
+  color: var(--text-muted);
+  font-size: 13px;
+  margin-top: var(--space-1);
+}
+
+.nowplaying {
+  border-top: var(--hairline) solid var(--rule);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+}
+
+.nowplaying-title {
+  font-weight: 600;
+}
+
+.nowplaying-meta {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* --------------------------------------------------------------- postepy */
+
+.meter {
+  height: 6px;
+  background: var(--surface-alt);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-top: var(--space-2);
+}
+
+.meter-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+/* Slupki dzienne — czysty CSS, bez zadnej biblioteki wykresow. */
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 120px;
+  border-bottom: var(--hairline) solid var(--rule);
+  padding-top: var(--space-2);
+  overflow-x: auto;
+}
+
+.bar {
+  flex: 1 0 8px;
+  min-width: 8px;
+  background: var(--accent-soft);
+  border-top: 2px solid var(--accent);
+}
+
+.bars-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-faint);
+  margin-top: var(--space-1);
+}
+
+/* --------------------------------------------------------------- tabele */
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th,
+td {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--hairline) solid var(--rule);
+  vertical-align: top;
+}
+
+th {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+td.num,
+th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.rank {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  width: 2em;
+}
+
+/* ------------------------------------------------------------ formularze */
+
+label {
+  display: block;
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: var(--space-1);
+}
+
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+select,
+textarea {
+  width: 100%;
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--bg);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+}
+
+input:focus,
+select:focus,
+textarea:focus,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+button,
+.button {
+  font: inherit;
+  font-size: 14px;
+  padding: 7px 14px;
+  border-radius: var(--radius);
+  border: var(--hairline) solid var(--rule);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled),
+.button:hover {
+  background: var(--surface-alt);
+  text-decoration: none;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent);
+  opacity: 0.9;
+}
+
+button.danger {
+  color: var(--bad);
+  border-color: var(--rule);
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+}
+
+.field {
+  flex: 1 1 140px;
+  min-width: 100px;
+}
+
+/* ------------------------------------------------------------- komunikaty */
+
+.note {
+  border: var(--hairline) solid var(--rule);
+  border-left: 3px solid var(--text-faint);
+  border-radius: var(--radius);
+  background: var(--bg);
+  padding: var(--space-3);
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: var(--space-4);
+  white-space: pre-wrap;
+}
+
+.note-warn {
+  border-left-color: var(--warn);
+}
+.note-bad {
+  border-left-color: var(--bad);
+  color: var(--text);
+}
+.note-good {
+  border-left-color: var(--good);
+}
+
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: var(--radius);
+  border: var(--hairline) solid var(--rule);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.faint {
+  color: var(--text-faint);
+}
+
+.empty {
+  color: var(--text-faint);
+  font-size: 13px;
+  padding: var(--space-4) 0;
+  text-align: center;
+}
+
+/* --------------------------------------------------------------- logowanie */
+
+.signin-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.signin-box {
+  width: 100%;
+  max-width: 360px;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: var(--space-5);
+}
+
+.signin-box h1 {
+  margin-bottom: var(--space-1);
+}
+
+.signin-box p {
+  margin: 0 0 var(--space-4);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.signin-box label {
+  margin-top: var(--space-3);
+}
+
+.signin-box button {
+  width: 100%;
+  margin-top: var(--space-4);
+}
+
+/* ------------------------------------------------------------------- logi */
+
+.log-list {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.log-line {
+  display: flex;
+  gap: var(--space-3);
+  padding: 2px 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.log-time {
+  color: var(--text-faint);
+  flex: none;
+  white-space: nowrap;
+}
+
+.log-level {
+  flex: none;
+  width: 44px;
+  text-transform: uppercase;
+}
+
+.log-level-error {
+  color: var(--bad);
+}
+.log-level-warn {
+  color: var(--warn);
+}
+.log-level-info {
+  color: var(--text-muted);
+}
+.log-level-debug {
+  color: var(--text-faint);
+}
+
+.log-scope {
+  flex: none;
+  color: var(--text-faint);
+  width: 90px;
+}
+
+footer.foot {
+  border-top: var(--hairline) solid var(--rule);
+  margin-top: var(--space-6);
+  padding-top: var(--space-3);
+  font-size: 12px;
+  color: var(--text-faint);
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .topbar-inner {
+    gap: var(--space-2);
+  }
+
+  .log-scope {
+    display: none;
+  }
+}
+
+/* --- dodatki wylacznie na potrzeby podgladu, w panelu ich nie ma --- */
+.preview-flag {
+  border: var(--hairline) solid var(--rule);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: var(--space-2) var(--space-3);
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: var(--space-3) 0 var(--space-4);
+}
+.view[hidden] { display: none; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">spotify-wrapped-auto<span>panel sterowania</span></div>
+
+    <nav class="nav">
+      <a href="#" data-widok="pulpit" aria-current="page">Pulpit</a>
+      <a href="#" data-widok="statystyki">Statystyki</a>
+      <a href="#" data-widok="playlisty">Playlisty</a>
+      <a href="#" data-widok="logi">Logi</a>
+    </nav>
+
+    <div class="topbar-right">
+      <select aria-label="Motyw" onchange="motyw(this.value)" style="width:auto;font-size:13px;padding:4px 6px">
+        <option value="system">Motyw: system</option>
+        <option value="light">Motyw: jasny</option>
+        <option value="dark">Motyw: ciemny</option>
+      </select>
+      <span class="faint">ty@example.com</span>
+      <button type="button">Wyloguj</button>
+    </div>
+  </div>
+</header>
+
+<main class="shell">
+  <div class="preview-flag">
+    Podglad statyczny panelu. Nic sie nie odswieza, przyciski nic nie robia, dane sa
+    zmyslone. W dzialajacym panelu stan odswieza sie co 5 sekund, a polecenia pauzy
+    trafiaja do bazy, skad odbiera je worker.
+  </div>
+
+  <!-- ============================================================ PULPIT -->
+  <section class="view" id="widok-pulpit">
+    <div class="card-head">
+      <h1>Pulpit</h1>
+      <p>cisza nocna wg .env: 01:30&ndash;08:20 &middot; dzis wylosowano 01:52&ndash;07:44</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Stan aplikacji</h2>
+        <p>odswiezono 21.08.2026, 14:31</p>
+      </div>
+
+      <div class="status-line"><span class="dot dot-good" aria-hidden></span>Odtwarza</div>
+      <div class="status-detail">Odtwarzanie &mdash; koniec sesji za 47m 12s</div>
+      <div class="status-detail">Koniec biezacej fazy: 21.08.2026, 15:18 (za 47 min)</div>
+
+      <div class="nowplaying">
+        <div class="nowplaying-title">Mlody Zdolny</div>
+        <div class="nowplaying-meta">Kwiat Jabloni &middot; Top 50 - Polska &middot; JBL Flip 6</div>
+      </div>
+
+      <div style="margin-top:var(--space-4)">
+        <div class="tile-label">Dzisiaj: 5 h 12 min z 10 h (4 sesji)</div>
+        <div class="meter"><div class="meter-fill" style="width:52%"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Sterowanie</h2>
+        <p>polecenie dociera do workera w ciagu kilkunastu sekund</p>
+      </div>
+
+      <div class="field-row" style="margin-bottom:var(--space-3)">
+        <div class="field" style="flex:1 1 100%">
+          <label for="pause-reason">Powod (nieobowiazkowy, zapisywany w historii)</label>
+          <input id="pause-reason" type="text" placeholder="np. slucham sam na telefonie">
+        </div>
+      </div>
+
+      <div class="button-row">
+        <button type="button">Pauza 5 min</button>
+        <button type="button">Pauza 10 min</button>
+        <button type="button">Pauza 30 min</button>
+        <button type="button">Pauza 1 h</button>
+        <button type="button">Pauza do odwolania</button>
+      </div>
+
+      <div class="field-row" style="margin-top:var(--space-3)">
+        <div class="field" style="max-width:160px">
+          <label for="custom-minutes">Wlasny czas (minuty)</label>
+          <input id="custom-minutes" type="number" min="1" max="10080" placeholder="np. 90">
+        </div>
+        <button type="button">Wstrzymaj na podany czas</button>
+      </div>
+
+      <div class="button-row" style="margin-top:var(--space-4)">
+        <button type="button" class="primary" disabled>Wznow teraz</button>
+        <span class="faint">Aplikacja pracuje &mdash; nie ma czego wznawiac.</span>
+      </div>
+    </div>
+
+    <div class="grid grid-4" style="margin-bottom:var(--space-4)">
+      <div class="tile">
+        <div class="tile-label">Dzisiaj</div>
+        <div class="tile-value">5.2 h</div>
+        <div class="tile-note">5 h 12 min</div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Ostatnie 7 dni</div>
+        <div class="tile-value">41.6 h</div>
+        <div class="tile-note">1 dzien 17 h 36 min</div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Ostatnie 30 dni</div>
+        <div class="tile-value">183.4 h</div>
+        <div class="tile-note">7 dni 15 h 24 min</div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Lacznie</div>
+        <div class="tile-value">246.9 h</div>
+        <div class="tile-note">10 dni 6 h 54 min</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Ostatnie sesje</h2>
+        <p><a href="#" data-widok="statystyki">pelne statystyki &rarr;</a></p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Poczatek</th><th>Playlista</th><th>Urzadzenie</th>
+              <th class="num">Czas</th><th class="num">Pom.</th>
+              <th class="num">Przew.</th><th class="num">Przerwy</th><th>Koniec</th>
+            </tr>
+          </thead>
+          <tbody>
+              <tr>
+                <td class="mono">21.08.2026, 14:12</td>
+                <td>Top 50 - Polska</td>
+                <td class="muted">JBL Flip 6</td>
+                <td class="num">1 h 18 min</td>
+                <td class="num">3</td>
+                <td class="num">1</td>
+                <td class="num">2</td>
+                <td><span class="badge">zakonczona</span></td>
+              </tr>
+              <tr>
+                <td class="mono">21.08.2026, 12:40</td>
+                <td>Spotify mix #1</td>
+                <td class="muted">Galaxy Buds2 Pro</td>
+                <td class="num">47 min</td>
+                <td class="num">9</td>
+                <td class="num">4</td>
+                <td class="num">1</td>
+                <td><span class="badge">zakonczona</span></td>
+              </tr>
+              <tr>
+                <td class="mono">21.08.2026, 11:05</td>
+                <td>Playlista wlasna #1</td>
+                <td class="muted">Sony WH-1000XM4</td>
+                <td class="num">1 h 42 min</td>
+                <td class="num">2</td>
+                <td class="num">0</td>
+                <td class="num">3</td>
+                <td><span class="badge">zakonczona</span></td>
+              </tr>
+              <tr>
+                <td class="mono">21.08.2026, 10:22</td>
+                <td>Top 50 - Global</td>
+                <td class="muted">Galaxy S23</td>
+                <td class="num">12 min</td>
+                <td class="num">5</td>
+                <td class="num">3</td>
+                <td class="num">0</td>
+                <td><span class="badge">inne urzadzenie</span></td>
+              </tr>
+              <tr>
+                <td class="mono">21.08.2026, 09:30</td>
+                <td>Spotify mix #2</td>
+                <td class="muted">Laptop (Chrome)</td>
+                <td class="num">38 min</td>
+                <td class="num">4</td>
+                <td class="num">2</td>
+                <td class="num">1</td>
+                <td><span class="badge">pauza z panelu</span></td>
+              </tr>
+              <tr>
+                <td class="mono">20.08.2026, 22:48</td>
+                <td>Playlista wlasna #2</td>
+                <td class="muted">Samsung TV</td>
+                <td class="num">1 h 55 min</td>
+                <td class="num">1</td>
+                <td class="num">0</td>
+                <td class="num">4</td>
+                <td><span class="badge">zakonczona</span></td>
+              </tr>
+              <tr>
+                <td class="mono">20.08.2026, 20:15</td>
+                <td>Top 50 - Polska</td>
+                <td class="muted">JBL Charge 5</td>
+                <td class="num">1 h 06 min</td>
+                <td class="num">2</td>
+                <td class="num">1</td>
+                <td class="num">2</td>
+                <td><span class="badge">zakonczona</span></td>
+              </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Stan workera (data/state.json)</h2>
+        <p>to, czym program kieruje sie miedzy restartami</p>
+      </div>
+      <div class="grid grid-4">
+        <div class="tile">
+          <div class="tile-label">Doba</div>
+          <div class="tile-value" style="font-size:16px">2026-08-21</div>
+        </div>
+        <div class="tile">
+          <div class="tile-label">Sesje dzis</div>
+          <div class="tile-value">4</div>
+          <div class="tile-note">lacznie 141</div>
+        </div>
+        <div class="tile">
+          <div class="tile-label">Cisza dzis</div>
+          <div class="tile-value" style="font-size:16px">01:52&ndash;07:44</div>
+        </div>
+        <div class="tile">
+          <div class="tile-label">Ostatnio grane</div>
+          <div class="tile-note mono" style="margin-top:4px;white-space:pre-line">37i9dQZEVXbN6itCcaL3Tt
+37i9dQZF1DX99QlO9EobD7
+75VkgzDJM2OjEJ8iVmLRZL</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== STATYSTYKI -->
+  <section class="view" id="widok-statystyki" hidden>
+    <div class="card-head">
+      <h1>Statystyki</h1>
+      <nav class="button-row">
+        <a href="#" class="button">7 dni</a>
+        <a href="#" class="button" style="border-color:var(--accent);color:var(--accent)">30 dni</a>
+        <a href="#" class="button">90 dni</a>
+        <a href="#" class="button">Cala historia</a>
+      </nav>
+    </div>
+
+    <div class="grid grid-4" style="margin-bottom:var(--space-4)">
+      <div class="tile">
+        <div class="tile-label">Lacznie przesluchane</div>
+        <div class="tile-value">246.9 h</div>
+        <div class="tile-note">10.29 dnia &middot; 10 dni 6 h 54 min</div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Sesje</div>
+        <div class="tile-value">141</div>
+        <div class="tile-note">srednio 1 h 45 min na sesje</div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Odtworzenia utworow</div>
+        <div class="tile-value">3418</div>
+        <div class="tile-note">612 unikalnych</div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Wykonawcy</div>
+        <div class="tile-value">287</div>
+        <div class="tile-note">w calej historii</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Minuty dzien po dniu</h2>
+        <p>ostatnie 30 dni z zapisem</p>
+      </div>
+      <div class="bars"><div class="bar" style="height:62%" title="dzien 1: 350 min"></div><div class="bar" style="height:78%" title="dzien 2: 440 min"></div><div class="bar" style="height:41%" title="dzien 3: 231 min"></div><div class="bar" style="height:95%" title="dzien 4: 536 min"></div><div class="bar" style="height:88%" title="dzien 5: 496 min"></div><div class="bar" style="height:34%" title="dzien 6: 192 min"></div><div class="bar" style="height:71%" title="dzien 7: 400 min"></div><div class="bar" style="height:83%" title="dzien 8: 468 min"></div><div class="bar" style="height:59%" title="dzien 9: 333 min"></div><div class="bar" style="height:97%" title="dzien 10: 547 min"></div><div class="bar" style="height:44%" title="dzien 11: 248 min"></div><div class="bar" style="height:68%" title="dzien 12: 384 min"></div><div class="bar" style="height:90%" title="dzien 13: 508 min"></div><div class="bar" style="height:52%" title="dzien 14: 293 min"></div><div class="bar" style="height:76%" title="dzien 15: 429 min"></div><div class="bar" style="height:61%" title="dzien 16: 344 min"></div><div class="bar" style="height:29%" title="dzien 17: 164 min"></div><div class="bar" style="height:84%" title="dzien 18: 474 min"></div><div class="bar" style="height:93%" title="dzien 19: 525 min"></div><div class="bar" style="height:47%" title="dzien 20: 265 min"></div><div class="bar" style="height:70%" title="dzien 21: 395 min"></div><div class="bar" style="height:86%" title="dzien 22: 485 min"></div><div class="bar" style="height:55%" title="dzien 23: 310 min"></div><div class="bar" style="height:38%" title="dzien 24: 214 min"></div><div class="bar" style="height:79%" title="dzien 25: 446 min"></div><div class="bar" style="height:64%" title="dzien 26: 361 min"></div><div class="bar" style="height:91%" title="dzien 27: 513 min"></div><div class="bar" style="height:73%" title="dzien 28: 412 min"></div><div class="bar" style="height:48%" title="dzien 29: 271 min"></div><div class="bar" style="height:82%" title="dzien 30: 462 min"></div></div>
+      <div class="bars-labels">
+        <span>2026-07-23</span><span>maks. 9 h 24 min / dzien</span><span>2026-08-21</span>
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2>Najczesciej odtwarzane utwory</h2>
+          <p>30 dni</p>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th class="rank">#</th><th>Utwor</th><th class="num">Odtw.</th><th class="num">Czas</th></tr>
+            </thead>
+            <tbody>
+                  <tr>
+                    <td class="rank">1</td>
+                    <td>Mlody Zdolny<div class="faint" style="font-size:12px">Kwiat Jabloni</div></td>
+                    <td class="num">41</td>
+                    <td class="num">2 h 34 min</td>
+                  </tr>
+                  <tr>
+                    <td class="rank">2</td>
+                    <td>Blinding Lights<div class="faint" style="font-size:12px">The Weeknd</div></td>
+                    <td class="num">38</td>
+                    <td class="num">2 h 08 min</td>
+                  </tr>
+                  <tr>
+                    <td class="rank">3</td>
+                    <td>Chodz<div class="faint" style="font-size:12px">Dawid Podsiadlo</div></td>
+                    <td class="num">35</td>
+                    <td class="num">2 h 02 min</td>
+                  </tr>
+                  <tr>
+                    <td class="rank">4</td>
+                    <td>As It Was<div class="faint" style="font-size:12px">Harry Styles</div></td>
+                    <td class="num">31</td>
+                    <td class="num">1 h 27 min</td>
+                  </tr>
+                  <tr>
+                    <td class="rank">5</td>
+                    <td>Nie ma fal<div class="faint" style="font-size:12px">sanah</div></td>
+                    <td class="num">29</td>
+                    <td class="num">1 h 41 min</td>
+                  </tr>
+                  <tr>
+                    <td class="rank">6</td>
+                    <td>Flowers<div class="faint" style="font-size:12px">Miley Cyrus</div></td>
+                    <td class="num">27</td>
+                    <td class="num">1 h 32 min</td>
+                  </tr>
+                  <tr>
+                    <td class="rank">7</td>
+                    <td>Malomiasteczkowy<div class="faint" style="font-size:12px">Dawid Podsiadlo</div></td>
+                    <td class="num">24</td>
+                    <td class="num">1 h 28 min</td>
+                  </tr>
+                  <tr>
+                    <td class="rank">8</td>
+                    <td>Cruel Summer<div class="faint" style="font-size:12px">Taylor Swift</div></td>
+                    <td class="num">22</td>
+                    <td class="num">1 h 05 min</td>
+                  </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Najczesciej grane playlisty</h2>
+            <p>30 dni</p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th class="rank">#</th><th>Playlista</th><th class="num">Sesje</th><th class="num">Czas</th></tr>
+              </thead>
+              <tbody>
+                      <tr>
+                        <td class="rank">1</td>
+                        <td><a href="https://open.spotify.com/playlist/37i9dQZEVXbN6itCcaL3Tt" target="_blank" rel="noreferrer noopener">Top 50 - Polska</a></td>
+                        <td class="num">34</td>
+                        <td class="num">1 dzien 4 h</td>
+                      </tr>
+                      <tr>
+                        <td class="rank">2</td>
+                        <td><a href="https://open.spotify.com/playlist/37i9dQZF1DX99QlO9EobD7" target="_blank" rel="noreferrer noopener">Spotify mix #1</a></td>
+                        <td class="num">31</td>
+                        <td class="num">22 h 41 min</td>
+                      </tr>
+                      <tr>
+                        <td class="rank">3</td>
+                        <td><a href="https://open.spotify.com/playlist/75VkgzDJM2OjEJ8iVmLRZL" target="_blank" rel="noreferrer noopener">Playlista wlasna #1</a></td>
+                        <td class="num">22</td>
+                        <td class="num">18 h 12 min</td>
+                      </tr>
+                      <tr>
+                        <td class="rank">4</td>
+                        <td><a href="https://open.spotify.com/playlist/37i9dQZEVXbMDoHDwVN2tF" target="_blank" rel="noreferrer noopener">Top 50 - Global</a></td>
+                        <td class="num">19</td>
+                        <td class="num">11 h 05 min</td>
+                      </tr>
+                      <tr>
+                        <td class="rank">5</td>
+                        <td><a href="https://open.spotify.com/playlist/37i9dQZF1DX49bSMRljsho" target="_blank" rel="noreferrer noopener">Spotify mix #2</a></td>
+                        <td class="num">14</td>
+                        <td class="num">8 h 47 min</td>
+                      </tr>
+                      <tr>
+                        <td class="rank">6</td>
+                        <td><a href="https://open.spotify.com/playlist/37i9dQZEVXbLRQDuF5jeBp" target="_blank" rel="noreferrer noopener">Top 50 - USA</a></td>
+                        <td class="num">12</td>
+                        <td class="num">6 h 30 min</td>
+                      </tr>
+                      <tr>
+                        <td class="rank">7</td>
+                        <td><a href="https://open.spotify.com/playlist/30VCkJdHzYsXr5fyeyMmPi" target="_blank" rel="noreferrer noopener">Playlista wlasna #2</a></td>
+                        <td class="num">9</td>
+                        <td class="num">5 h 18 min</td>
+                      </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Urzadzenia</h2>
+            <p>persony losowane przez workera</p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Urzadzenie</th><th class="num">Sesje</th><th class="num">Czas</th></tr>
+              </thead>
+              <tbody>
+                      <tr>
+                        <td>JBL Flip 6<div class="faint" style="font-size:12px">glosnik</div></td>
+                        <td class="num">38</td>
+                        <td class="num">1 dzien 6 h</td>
+                      </tr>
+                      <tr>
+                        <td>Galaxy Buds2 Pro<div class="faint" style="font-size:12px">sluchawki douszne</div></td>
+                        <td class="num">31</td>
+                        <td class="num">14 h 22 min</td>
+                      </tr>
+                      <tr>
+                        <td>Laptop (Chrome)<div class="faint" style="font-size:12px">komputer</div></td>
+                        <td class="num">24</td>
+                        <td class="num">16 h 09 min</td>
+                      </tr>
+                      <tr>
+                        <td>Sony WH-1000XM4<div class="faint" style="font-size:12px">sluchawki nauszne</div></td>
+                        <td class="num">18</td>
+                        <td class="num">15 h 41 min</td>
+                      </tr>
+                      <tr>
+                        <td>Galaxy S23<div class="faint" style="font-size:12px">telefon</div></td>
+                        <td class="num">14</td>
+                        <td class="num">5 h 12 min</td>
+                      </tr>
+                      <tr>
+                        <td>JBL Charge 5<div class="faint" style="font-size:12px">glosnik</div></td>
+                        <td class="num">9</td>
+                        <td class="num">7 h 03 min</td>
+                      </tr>
+                      <tr>
+                        <td>Samsung TV<div class="faint" style="font-size:12px">telewizor</div></td>
+                        <td class="num">7</td>
+                        <td class="num">8 h 55 min</td>
+                      </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================== PLAYLISTY -->
+  <section class="view" id="widok-playlisty" hidden>
+    <div class="card-head">
+      <h1>Playlisty</h1>
+      <p class="mono">/opt/spotify-wrapped-auto/music.json</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Edycja listy</h2>
+        <p>szansa steruje tym, jak czesto playlista jest losowana; ta sama nie zagra dwa razy pod rzad</p>
+      </div>
+
+      <div class="note note-warn">
+        Podane szanse sumuja sie do 90%, a nie do 100%. To nie jest blad &mdash; program
+        przelicza je proporcjonalnie. Kolumna &bdquo;realnie&rdquo; pokazuje faktyczny udzial.
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:40px">Wl.</th><th>Nazwa</th><th>Adres playlisty</th>
+              <th class="num" style="width:90px">Szansa %</th>
+              <th class="num" style="width:80px">Realnie</th>
+              <th class="num" style="width:90px">Min. min</th>
+              <th class="num" style="width:90px">Maks. min</th>
+              <th style="width:40px"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" aria-label="Wlacz Spotify mix #1" checked></td>
+              <td><input type="text" aria-label="Nazwa" value="Spotify mix #1"></td>
+              <td><input type="text" aria-label="Adres" class="mono" value="https://open.spotify.com/playlist/37i9dQZF1DX99QlO9EobD7"></td>
+              <td class="num"><input type="number" aria-label="Szansa" min="0" max="100" value="20"></td>
+              <td class="num muted">22.22%</td>
+              <td class="num"><input type="number" aria-label="Minimalna dlugosc sesji" min="1" placeholder="&mdash;" value=""></td>
+              <td class="num"><input type="number" aria-label="Maksymalna dlugosc sesji" min="1" placeholder="&mdash;" value=""></td>
+              <td><button type="button" class="danger" aria-label="Usun wiersz">&times;</button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" aria-label="Wlacz Top 50 - Global" checked></td>
+              <td><input type="text" aria-label="Nazwa" value="Top 50 - Global"></td>
+              <td><input type="text" aria-label="Adres" class="mono" value="https://open.spotify.com/playlist/37i9dQZEVXbMDoHDwVN2tF"></td>
+              <td class="num"><input type="number" aria-label="Szansa" min="0" max="100" value="15"></td>
+              <td class="num muted">16.67%</td>
+              <td class="num"><input type="number" aria-label="Minimalna dlugosc sesji" min="1" placeholder="&mdash;" value=""></td>
+              <td class="num"><input type="number" aria-label="Maksymalna dlugosc sesji" min="1" placeholder="&mdash;" value=""></td>
+              <td><button type="button" class="danger" aria-label="Usun wiersz">&times;</button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" aria-label="Wlacz Top 50 - Polska" checked></td>
+              <td><input type="text" aria-label="Nazwa" value="Top 50 - Polska"></td>
+              <td><input type="text" aria-label="Adres" class="mono" value="https://open.spotify.com/playlist/37i9dQZEVXbN6itCcaL3Tt"></td>
+              <td class="num"><input type="number" aria-label="Szansa" min="0" max="100" value="20"></td>
+              <td class="num muted">22.22%</td>
+              <td class="num"><input type="number" aria-label="Minimalna dlugosc sesji" min="1" placeholder="&mdash;" value=""></td>
+              <td class="num"><input type="number" aria-label="Maksymalna dlugosc sesji" min="1" placeholder="&mdash;" value=""></td>
+              <td><button type="button" class="danger" aria-label="Usun wiersz">&times;</button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" aria-label="Wlacz Top 50 - USA" checked></td>
+              <td><input type="text" aria-label="Nazwa" value="Top 50 - USA"></td>
+              <td><input type="text" aria-label="Adres" class="mono" value="https://open.spotify.com/playlist/37i9dQZEVXbLRQDuF5jeBp"></td>
+              <td class="num"><input type="number" aria-label="Szansa" min="0" max="100" value="10"></td>
+              <td class="num muted">11.11%</td>
+              <td class="num"><input type="number" aria-label="Minimalna dlugosc sesji" min="1" placeholder="&mdash;" value=""></td>
+              <td class="num"><input type="number" aria-label="Maksymalna dlugosc sesji" min="1" placeholder="&mdash;" value=""></td>
+              <td><button type="button" class="danger" aria-label="Usun wiersz">&times;</button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" aria-label="Wlacz Spotify mix #2" checked></td>
+              <td><input type="text" aria-label="Nazwa" value="Spotify mix #2"></td>
+              <td><input type="text" aria-label="Adres" class="mono" value="https://open.spotify.com/playlist/37i9dQZF1DX49bSMRljsho"></td>
+              <td class="num"><input type="number" aria-label="Szansa" min="0" max="100" value="10"></td>
+              <td class="num muted">11.11%</td>
+              <td class="num"><input type="number" aria-label="Minimalna dlugosc sesji" min="1" placeholder="&mdash;" value=""></td>
+              <td class="num"><input type="number" aria-label="Maksymalna dlugosc sesji" min="1" placeholder="&mdash;" value=""></td>
+              <td><button type="button" class="danger" aria-label="Usun wiersz">&times;</button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" aria-label="Wlacz Playlista wlasna #1" checked></td>
+              <td><input type="text" aria-label="Nazwa" value="Playlista wlasna #1"></td>
+              <td><input type="text" aria-label="Adres" class="mono" value="https://open.spotify.com/playlist/75VkgzDJM2OjEJ8iVmLRZL"></td>
+              <td class="num"><input type="number" aria-label="Szansa" min="0" max="100" value="15"></td>
+              <td class="num muted">16.67%</td>
+              <td class="num"><input type="number" aria-label="Minimalna dlugosc sesji" min="1" placeholder="&mdash;" value="40"></td>
+              <td class="num"><input type="number" aria-label="Maksymalna dlugosc sesji" min="1" placeholder="&mdash;" value="130"></td>
+              <td><button type="button" class="danger" aria-label="Usun wiersz">&times;</button></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" aria-label="Wlacz Playlista wlasna #2"></td>
+              <td><input type="text" aria-label="Nazwa" value="Playlista wlasna #2"></td>
+              <td><input type="text" aria-label="Adres" class="mono" value="https://open.spotify.com/playlist/30VCkJdHzYsXr5fyeyMmPi"></td>
+              <td class="num"><input type="number" aria-label="Szansa" min="0" max="100" value="10"></td>
+              <td class="num muted">0.00%</td>
+              <td class="num"><input type="number" aria-label="Minimalna dlugosc sesji" min="1" placeholder="&mdash;" value=""></td>
+              <td class="num"><input type="number" aria-label="Maksymalna dlugosc sesji" min="1" placeholder="&mdash;" value=""></td>
+              <td><button type="button" class="danger" aria-label="Usun wiersz">&times;</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="button-row" style="margin-top:var(--space-4)">
+        <button type="button">Dodaj playliste</button>
+        <button type="button" class="primary">Zapisz music.json</button>
+        <span class="faint">Puste pola minut oznaczaja dlugosc sesji z .env.</span>
+      </div>
+    </div>
+
+    <div class="note">
+      Zapis nadpisuje music.json i odklada kopie zapasowa jako music.json.bak. Worker sprawdza
+      czas modyfikacji pliku co 10 sekund i przeladowuje liste bez restartu &mdash; sesja grajaca
+      w danym momencie dobiega konca na starych ustawieniach.
+    </div>
+  </section>
+
+  <!-- =============================================================== LOGI -->
+  <section class="view" id="widok-logi" hidden>
+    <div class="card-head">
+      <h1>Logi</h1>
+      <p class="mono">/opt/spotify-wrapped-auto/logs/app.log &middot; 4.18 MB</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Zdarzenia z bazy</h2>
+        <p>starty, przerwy, konflikty urzadzen i bledy</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Kiedy</th><th>Rodzaj</th><th>Tresc</th></tr></thead>
+          <tbody>
+                <tr>
+                  <td class="mono">21.08.2026, 14:12</td>
+                  <td><span class="badge log-level-info">worker_start</span></td>
+                  <td>Worker wystartowal (PID 24188)</td>
+                </tr>
+                <tr>
+                  <td class="mono">21.08.2026, 10:34</td>
+                  <td><span class="badge log-level-warn">device_conflict</span></td>
+                  <td>Konto gra na innym urzadzeniu (iPhone Wojtka) — ustepuje, sprawdzam ponownie za 10 min</td>
+                </tr>
+                <tr>
+                  <td class="mono">21.08.2026, 08:03</td>
+                  <td><span class="badge log-level-info">quiet_hours</span></td>
+                  <td>Cisza nocna (01:52-07:44) — start za 6h 12m</td>
+                </tr>
+                <tr>
+                  <td class="mono">20.08.2026, 23:47</td>
+                  <td><span class="badge log-level-info">daily_limit</span></td>
+                  <td>Limit dobowy wyczerpany (600/600 min) — reset o polnocy</td>
+                </tr>
+                <tr>
+                  <td class="mono">20.08.2026, 19:21</td>
+                  <td><span class="badge log-level-error">cycle_error</span></td>
+                  <td>Trzy nieudane proby wznowienia odtwarzania z rzedu</td>
+                </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Plik logu</h2>
+        <nav class="button-row">
+          <a href="#" class="button" style="border-color:var(--accent);color:var(--accent)">wszystko</a>
+          <a href="#" class="button">info</a>
+          <a href="#" class="button">warn</a>
+          <a href="#" class="button">error</a>
+          <a href="#" class="button">debug</a>
+        </nav>
+      </div>
+
+      <div class="log-list">
+            <div class="log-line">
+              <span class="log-time">2026-08-21 14:31:08</span>
+              <span class="log-level log-level-debug">debug</span>
+              <span class="log-scope">run:player</span>
+              <span>Przewinieto utwor do 34% dlugosci</span>
+            </div>
+            <div class="log-line">
+              <span class="log-time">2026-08-21 14:30:12</span>
+              <span class="log-level log-level-info">info</span>
+              <span class="log-scope">run</span>
+              <span>Sesja: "Top 50 - Polska" na 78 min (urzadzenie: JBL Flip 6)</span>
+            </div>
+            <div class="log-line">
+              <span class="log-time">2026-08-21 14:29:55</span>
+              <span class="log-level log-level-debug">debug</span>
+              <span class="log-scope">run:player</span>
+              <span>Powtarzanie playlisty wlaczone</span>
+            </div>
+            <div class="log-line">
+              <span class="log-time">2026-08-21 14:29:40</span>
+              <span class="log-level log-level-info">info</span>
+              <span class="log-scope">run:player</span>
+              <span>Otwieram playliste: Top 50 - Polska</span>
+            </div>
+            <div class="log-line">
+              <span class="log-time">2026-08-21 14:28:02</span>
+              <span class="log-level log-level-info">info</span>
+              <span class="log-scope">run</span>
+              <span>Przerwa: 24 min</span>
+            </div>
+            <div class="log-line">
+              <span class="log-time">2026-08-21 14:27:58</span>
+              <span class="log-level log-level-info">info</span>
+              <span class="log-scope">run</span>
+              <span>Koniec sesji (completed): 47 min, 9 pominiec, 4 przewiniec, 1 przerw</span>
+            </div>
+            <div class="log-line">
+              <span class="log-time">2026-08-21 14:12:31</span>
+              <span class="log-level log-level-debug">debug</span>
+              <span class="log-scope">run</span>
+              <span>Krotka przerwa: 96 s</span>
+            </div>
+            <div class="log-line">
+              <span class="log-time">2026-08-21 13:58:14</span>
+              <span class="log-level log-level-warn">warn</span>
+              <span class="log-scope">run</span>
+              <span>Odtwarzanie stanelo — probuje wznowic</span>
+            </div>
+            <div class="log-line">
+              <span class="log-time">2026-08-21 13:40:07</span>
+              <span class="log-level log-level-info">info</span>
+              <span class="log-scope">run:auth</span>
+              <span>Sesja z profilu przegladarki jest wazna — logowanie pominiete</span>
+            </div>
+            <div class="log-line">
+              <span class="log-time">2026-08-21 13:39:52</span>
+              <span class="log-level log-level-info">info</span>
+              <span class="log-scope">run:browser</span>
+              <span>Uruchamiam przegladarke (kanal: chrome, headless: false)</span>
+            </div>
+            <div class="log-line">
+              <span class="log-time">2026-08-21 10:34:19</span>
+              <span class="log-level log-level-warn">warn</span>
+              <span class="log-scope">run</span>
+              <span>Konto gra na innym urzadzeniu (iPhone Wojtka) — ustepuje, sprawdzam ponownie za 10 min</span>
+            </div>
+            <div class="log-line">
+              <span class="log-time">2026-08-21 08:03:44</span>
+              <span class="log-level log-level-info">info</span>
+              <span class="log-scope">app</span>
+              <span>Strefa czasowa: Europe/Warsaw | PID: 24188</span>
+            </div>
+      </div>
+    </div>
+
+    <div class="note">
+      Pokazywanych jest do 400 ostatnich linii z konca pliku &mdash; plik logu nigdy nie jest
+      wczytywany w calosci. Przy dlugiej pracy warto podpiac logrotate albo ustawic LOG_LEVEL=warn.
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>Projekt edukacyjny &mdash; automatyzacja odtwarzania lamie regulamin Spotify.</span>
+    <span>Panel nie jest przeznaczony do wystawiania w internecie bez ochrony.</span>
+  </footer>
+</main>
+
+<script>
+  function motyw(wybor) {
+    if (wybor === 'system') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = wybor;
+  }
+
+  // Przelaczanie zakladek. W prawdziwym panelu to osobne adresy obslugiwane
+  // przez router Next.js — tutaj wszystko siedzi w jednym pliku.
+  document.addEventListener('click', function (event) {
+    var link = event.target.closest('[data-widok]');
+    if (!link) return;
+    event.preventDefault();
+
+    var wybrany = link.dataset.widok;
+
+    document.querySelectorAll('.view').forEach(function (section) {
+      section.hidden = section.id !== 'widok-' + wybrany;
+    });
+
+    document.querySelectorAll('.nav a').forEach(function (item) {
+      if (item.dataset.widok === wybrany) item.setAttribute('aria-current', 'page');
+      else item.removeAttribute('aria-current');
+    });
+
+    window.scrollTo(0, 0);
+  });
+</script>
+</body>
+</html>
