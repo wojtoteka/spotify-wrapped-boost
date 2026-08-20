@@ -1,0 +1,223 @@
+/**
+ * Zapis historii odtwarzania i wymiana informacji z panelem.
+ *
+ * Dwie implementacje tego samego interfejsu:
+ *   DbRecorder   — pelny zapis do MySQL/MariaDB (gdy DB_ENABLED lub PANEL),
+ *   NullRecorder — wersja pusta, gdy program dziala samodzielnie.
+ * Dzieki temu orkiestrator nigdy nie sprawdza, czy baza jest wlaczona.
+ *
+ * ZASADA: zaden blad bazy nie moze zatrzymac odtwarzania. Wszystkie zapisy
+ * sa best-effort i konczą sie wpisem w logu, nie wyjatkiem.
+ */
+import type { RowDataPacket, ResultSetHeader } from 'mysql2';
+import type { Env } from '../config/env.js';
+import type { ControlState, NowPlaying, SessionCounters, StatusSnapshot } from '../types.js';
+import type { Logger } from '../util/logger.js';
+import { getPool, closePool } from './pool.js';
+
+export interface Recorder {
+  startSession(input: {
+    playlistId: string;
+    playlistName: string;
+    deviceName: string;
+    deviceKind: string;
+  }): Promise<number | null>;
+
+  endSession(
+    sessionId: number | null,
+    counters: SessionCounters,
+    endReason: string,
+  ): Promise<void>;
+
+  recordTrack(
+    sessionId: number | null,
+    playlistId: string,
+    track: NowPlaying,
+    playedSeconds: number,
+  ): Promise<void>;
+
+  updateStatus(snapshot: StatusSnapshot): Promise<void>;
+  logEvent(level: 'info' | 'warn' | 'error', kind: string, message: string): Promise<void>;
+  readControl(): Promise<ControlState>;
+  close(): Promise<void>;
+}
+
+/** Wersja bez bazy — wszystko jest no-opem, sterowanie zawsze "run". */
+export class NullRecorder implements Recorder {
+  async startSession(): Promise<number | null> {
+    return null;
+  }
+  async endSession(): Promise<void> {}
+  async recordTrack(): Promise<void> {}
+  async updateStatus(): Promise<void> {}
+  async logEvent(): Promise<void> {}
+  async readControl(): Promise<ControlState> {
+    return { mode: 'run', pausedUntil: null, reason: '', updatedBy: '' };
+  }
+  async close(): Promise<void> {}
+}
+
+export class DbRecorder implements Recorder {
+  constructor(
+    private readonly env: Env,
+    private readonly log: Logger,
+  ) {}
+
+  /** Wspolny wrapper: loguje blad i zwraca fallback zamiast rzucac. */
+  private async safe<T>(operation: string, task: () => Promise<T>, fallback: T): Promise<T> {
+    try {
+      return await task();
+    } catch (err) {
+      this.log.warn(`Baza danych: ${operation} nie powiodlo sie`, err);
+      return fallback;
+    }
+  }
+
+  async startSession(input: {
+    playlistId: string;
+    playlistName: string;
+    deviceName: string;
+    deviceKind: string;
+  }): Promise<number | null> {
+    return this.safe(
+      'zapis rozpoczecia sesji',
+      async () => {
+        const [result] = await getPool(this.env).execute<ResultSetHeader>(
+          `INSERT INTO listening_sessions
+             (playlist_id, playlist_name, device_name, device_kind, started_at)
+           VALUES (?, ?, ?, ?, NOW())`,
+          [input.playlistId, input.playlistName, input.deviceName, input.deviceKind],
+        );
+        return result.insertId;
+      },
+      null,
+    );
+  }
+
+  async endSession(
+    sessionId: number | null,
+    counters: SessionCounters,
+    endReason: string,
+  ): Promise<void> {
+    if (sessionId === null) return;
+
+    await this.safe(
+      'zapis zakonczenia sesji',
+      async () => {
+        await getPool(this.env).execute(
+          `UPDATE listening_sessions
+              SET ended_at = NOW(), played_seconds = ?, skips = ?, seeks = ?,
+                  micro_pauses = ?, recoveries = ?, end_reason = ?
+            WHERE id = ?`,
+          [
+            Math.round(counters.playedSeconds),
+            counters.skips,
+            counters.seeks,
+            counters.microPauses,
+            counters.recoveries,
+            endReason,
+            sessionId,
+          ],
+        );
+      },
+      undefined,
+    );
+  }
+
+  async recordTrack(
+    sessionId: number | null,
+    playlistId: string,
+    track: NowPlaying,
+    playedSeconds: number,
+  ): Promise<void> {
+    await this.safe(
+      'zapis utworu',
+      async () => {
+        await getPool(this.env).execute(
+          `INSERT INTO track_plays (session_id, playlist_id, title, artist, started_at, played_seconds)
+           VALUES (?, ?, ?, ?, NOW(), ?)`,
+          [sessionId, playlistId, track.title.slice(0, 255), track.artist.slice(0, 255), Math.round(playedSeconds)],
+        );
+      },
+      undefined,
+    );
+  }
+
+  async updateStatus(snapshot: StatusSnapshot): Promise<void> {
+    await this.safe(
+      'aktualizacja statusu',
+      async () => {
+        await getPool(this.env).execute(
+          `UPDATE worker_status
+              SET state = ?, detail = ?, playlist_name = ?, device_name = ?,
+                  track_title = ?, track_artist = ?, phase_ends_at = ?,
+                  listened_today_minutes = ?, daily_limit_minutes = ?,
+                  sessions_today = ?, pid = ?, updated_at = NOW()
+            WHERE id = 1`,
+          [
+            snapshot.state,
+            snapshot.detail.slice(0, 255),
+            snapshot.playlistName.slice(0, 190),
+            snapshot.deviceName.slice(0, 120),
+            snapshot.trackTitle.slice(0, 255),
+            snapshot.trackArtist.slice(0, 255),
+            snapshot.phaseEndsAt,
+            Math.round(snapshot.listenedTodayMinutes),
+            snapshot.dailyLimitMinutes,
+            snapshot.sessionsToday,
+            process.pid,
+          ],
+        );
+      },
+      undefined,
+    );
+  }
+
+  async logEvent(level: 'info' | 'warn' | 'error', kind: string, message: string): Promise<void> {
+    await this.safe(
+      'zapis zdarzenia',
+      async () => {
+        await getPool(this.env).execute(
+          `INSERT INTO events (level, kind, message) VALUES (?, ?, ?)`,
+          [level, kind.slice(0, 48), message.slice(0, 500)],
+        );
+      },
+      undefined,
+    );
+  }
+
+  async readControl(): Promise<ControlState> {
+    const fallback: ControlState = { mode: 'run', pausedUntil: null, reason: '', updatedBy: '' };
+
+    return this.safe(
+      'odczyt sterowania',
+      async () => {
+        const [rows] = await getPool(this.env).execute<RowDataPacket[]>(
+          `SELECT mode, paused_until, reason, updated_by FROM control WHERE id = 1`,
+        );
+        const row = rows[0];
+        if (!row) return fallback;
+
+        return {
+          mode: row.mode === 'pause' ? 'pause' : 'run',
+          pausedUntil: row.paused_until ? new Date(row.paused_until as string) : null,
+          reason: String(row.reason ?? ''),
+          updatedBy: String(row.updated_by ?? ''),
+        } satisfies ControlState;
+      },
+      // przy awarii bazy program gra dalej — brak lacznosci z panelem
+      // nie jest powodem do zatrzymania odtwarzania
+      fallback,
+    );
+  }
+
+  async close(): Promise<void> {
+    await closePool();
+  }
+}
+
+/** Wybiera implementacje na podstawie konfiguracji. */
+export function createRecorder(env: Env, log: Logger): Recorder {
+  const dbNeeded = env.DB_ENABLED || env.PANEL;
+  return dbNeeded ? new DbRecorder(env, log.child('db')) : new NullRecorder();
+}
