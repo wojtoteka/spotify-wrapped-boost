@@ -1,0 +1,122 @@
+/**
+ * Punkt wejscia workera.
+ *
+ * Odpowiada za: wczytanie konfiguracji, blokade pojedynczej instancji,
+ * podpiecie sygnalow, sledzenie zmian w music.json i uruchomienie orkiestratora.
+ *
+ * Filozofia obslugi awarii jest dwupoziomowa:
+ *   * bledy przewidywalne (Spotify, siec, przegladarka) lapie orkiestrator
+ *     i sam sie po nich podnosi, bez konczenia procesu,
+ *   * bledy nieprzewidziane koncza proces kodem 1 — wtedy do gry wchodzi
+ *     PM2 albo systemd i podnosi go od nowa. Proces, ktory nie wie,
+ *     w jakim jest stanie, jest gorszy niz proces zrestartowany.
+ */
+import { resolve as resolvePath } from 'node:path';
+import { watchFile, unwatchFile } from 'node:fs';
+import { ConfigError, loadEnv } from './config/env.js';
+import { loadPlaylists } from './config/playlists.js';
+import { createRecorder } from './db/repository.js';
+import { Orchestrator } from './core/orchestrator.js';
+import { PlaylistPicker } from './core/picker.js';
+import { StateStore } from './core/state.js';
+import { configureLogger, createLogger } from './util/logger.js';
+import { LockError, acquireLock } from './util/lock.js';
+
+async function main(): Promise<void> {
+  const env = loadEnv();
+
+  configureLogger({ level: env.LOG_LEVEL, file: env.LOG_FILE });
+  const log = createLogger('app');
+
+  log.info('='.repeat(72));
+  log.info('spotify-wrapped-auto — projekt edukacyjny');
+  log.info(`Strefa czasowa: ${env.TZ} | PID: ${process.pid}`);
+  log.info('='.repeat(72));
+
+  // --- blokada pojedynczej instancji ---------------------------------------
+  const lock = acquireLock(resolvePath(env.DATA_DIR, 'worker.lock'));
+
+  // --- konfiguracja odtwarzania --------------------------------------------
+  const playlists = loadPlaylists(env.MUSIC_FILE);
+  const picker = new PlaylistPicker(playlists, env.NO_REPEAT_WINDOW);
+  const state = StateStore.load(env.DATA_DIR, log.child('state'));
+  const recorder = createRecorder(env, log);
+
+  // --- sygnaly zamkniecia ---------------------------------------------------
+  const controller = new AbortController();
+  let shuttingDown = false;
+
+  const requestShutdown = (signalName: string): void => {
+    if (shuttingDown) {
+      log.warn(`${signalName} ponownie — koncze natychmiast`);
+      process.exit(130);
+    }
+    shuttingDown = true;
+    log.info(`Odebrano ${signalName} — zamykam sie porzadnie`);
+    controller.abort();
+  };
+
+  process.on('SIGINT', () => requestShutdown('SIGINT'));
+  process.on('SIGTERM', () => requestShutdown('SIGTERM'));
+
+  const orchestrator = new Orchestrator(
+    env,
+    playlists,
+    picker,
+    state,
+    recorder,
+    log.child('run'),
+    controller.signal,
+  );
+
+  // --- sledzenie zmian w music.json ----------------------------------------
+  // Panel zapisuje ten plik bezposrednio, wiec worker musi zauwazyc zmiane.
+  // watchFile (odpytywanie) zamiast watch, bo zdarzenia systemu plikow
+  // bywaja niewiarygodne na woluminach sieciowych i w kontenerach.
+  const musicPath = resolvePath(env.MUSIC_FILE);
+  watchFile(musicPath, { interval: 10_000 }, (curr, prev) => {
+    if (curr.mtimeMs === prev.mtimeMs) return;
+    try {
+      orchestrator.reloadPlaylists(loadPlaylists(env.MUSIC_FILE));
+    } catch (err) {
+      log.error('Zmieniony music.json jest niepoprawny — zostaje przy poprzedniej wersji', err);
+    }
+  });
+
+  try {
+    await orchestrator.run();
+  } finally {
+    unwatchFile(musicPath);
+    await recorder.close();
+    lock.release();
+    log.info('Do zobaczenia.');
+  }
+}
+
+// Bledy, ktorych nikt nie zlapal, sa powodem do restartu, nie do udawania,
+// ze wszystko jest w porzadku.
+process.on('uncaughtException', (err) => {
+  createLogger('fatal').error('Nieobsluzony wyjatek — koncze proces', err);
+  process.exit(1);
+});
+
+process.on('unhandledRejection', (reason) => {
+  createLogger('fatal').error('Nieobsluzone odrzucenie obietnicy — koncze proces', reason);
+  process.exit(1);
+});
+
+main().catch((err: unknown) => {
+  const log = createLogger('fatal');
+
+  if (err instanceof ConfigError) {
+    log.error(`Blad konfiguracji:\n${err.message}`);
+    process.exit(2);
+  }
+  if (err instanceof LockError) {
+    log.error(err.message);
+    process.exit(3);
+  }
+
+  log.error('Nieoczekiwany blad przy starcie', err);
+  process.exit(1);
+});
