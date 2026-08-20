@@ -1,0 +1,179 @@
+/**
+ * npm run check — kontrola konfiguracji przed pierwszym uruchomieniem.
+ *
+ * Sprawdza .env, music.json, rozklad prawdopodobienstw, polaczenie z baza
+ * i obecnosc przegladarki. Nic nie uruchamia i niczego nie zapisuje.
+ */
+import { existsSync } from 'node:fs';
+import { resolve as resolvePath } from 'node:path';
+import { ConfigError, loadEnv } from '../config/env.js';
+import { loadPlaylists } from '../config/playlists.js';
+import { testConnection } from '../db/pool.js';
+import { PlaylistPicker } from '../core/picker.js';
+import { DEVICE_PERSONAS } from '../core/persona.js';
+import { configureLogger } from '../util/logger.js';
+import { formatMinuteOfDay } from '../util/time.js';
+
+const OK = '  [ok]  ';
+const WARN = '  [!]   ';
+const FAIL = '  [x]   ';
+
+function heading(title: string): void {
+  console.log(`\n${title}\n${'-'.repeat(title.length)}`);
+}
+
+async function main(): Promise<void> {
+  // w trybie kontroli logi z bibliotek tylko przeszkadzaja
+  configureLogger({ level: 'error', file: null });
+
+  let problems = 0;
+
+  heading('Konfiguracja (.env)');
+  const env = loadEnv();
+  console.log(`${OK}E-mail konta: ${env.SPOTIFY_EMAIL}`);
+  console.log(
+    `${OK}Metoda logowania: ${env.SPOTIFY_PASSWORD ? 'haslo z .env' : 'kod jednorazowy z e-maila'}`,
+  );
+  console.log(`${OK}Strefa czasowa: ${env.TZ}`);
+  console.log(`${OK}Przegladarka: ${env.BROWSER_CHANNEL} (headless: ${env.HEADLESS})`);
+
+  if (env.HEADLESS) {
+    console.log(
+      `${WARN}HEADLESS=true zwykle uniemozliwia odtwarzanie — Widevine (DRM) nie dziala\n` +
+        `        w trybie bezokienkowym. Na VPS zostaw HEADLESS=false i uruchom pod xvfb-run.`,
+    );
+  }
+
+  heading('Playlisty (music.json)');
+  const playlists = loadPlaylists(env.MUSIC_FILE);
+  const picker = new PlaylistPicker(playlists, env.NO_REPEAT_WINDOW);
+
+  for (const playlist of playlists) {
+    const status = playlist.weight > 0 ? OK : WARN;
+    const share =
+      playlist.weight > 0 ? `${playlist.effectiveChance.toFixed(2)}%` : 'wylaczona';
+    const custom =
+      playlist.minMinutes || playlist.maxMinutes
+        ? `  (sesja ${playlist.minMinutes ?? '-'}-${playlist.maxMinutes ?? '-'} min)`
+        : '';
+    console.log(`${status}${playlist.name.padEnd(24)} ${share.padStart(9)}${custom}`);
+    console.log(`        ${playlist.url}`);
+  }
+
+  const declared = playlists.filter((p) => p.weight > 0).reduce((sum, p) => sum + p.chance, 0);
+  if (Math.abs(declared - 100) > 0.01) {
+    console.log(
+      `${WARN}Podane szanse sumuja sie do ${declared}%, nie do 100% — ` +
+        `program przeliczyl je proporcjonalnie (kolumna wyzej).`,
+    );
+  }
+  console.log(
+    `${OK}Blokada powtorzen: ostatnie ${picker.effectiveWindow} z ${playlists.filter((p) => p.weight > 0).length} aktywnych`,
+  );
+
+  heading('Harmonogram doby');
+  console.log(
+    `${OK}Sesja: ${env.SESSION_MIN_MINUTES}-${env.SESSION_MAX_MINUTES} min | ` +
+      `przerwa: ${env.BREAK_MIN_MINUTES}-${env.BREAK_MAX_MINUTES} min`,
+  );
+  console.log(
+    `${OK}Dluzsza przerwa co ${env.LONG_BREAK_EVERY_SESSIONS} sesji: ` +
+      `${env.LONG_BREAK_MIN_MINUTES}-${env.LONG_BREAK_MAX_MINUTES} min`,
+  );
+  console.log(
+    `${OK}Cisza nocna: ${formatMinuteOfDay(env.quietStartMinute)}-${formatMinuteOfDay(env.quietEndMinute)} ` +
+      `(losowe przesuniecie +/-${env.QUIET_HOURS_JITTER_MINUTES} min)`,
+  );
+  console.log(
+    `${OK}Limit dobowy: ${env.DAILY_MAX_LISTEN_MINUTES} min ` +
+      `(${(env.DAILY_MAX_LISTEN_MINUTES / 60).toFixed(1)} h)`,
+  );
+
+  const quietMinutes =
+    env.quietEndMinute > env.quietStartMinute
+      ? env.quietEndMinute - env.quietStartMinute
+      : 1440 - env.quietStartMinute + env.quietEndMinute;
+  const availableMinutes = 1440 - quietMinutes;
+  if (env.DAILY_MAX_LISTEN_MINUTES > availableMinutes * 0.85) {
+    console.log(
+      `${WARN}Limit dobowy zajmuje ponad 85% czasu poza cisza nocna. ` +
+        `To wzorzec trudny do obronienia jako naturalny — rozwaz nizsza wartosc.`,
+    );
+  }
+
+  heading('Symulacja zachowan');
+  console.log(`${OK}Persony urzadzen: ${env.PERSONAS_ENABLED ? 'wlaczone' : 'wylaczone'}`);
+  if (env.PERSONAS_ENABLED) {
+    for (const persona of DEVICE_PERSONAS) {
+      console.log(
+        `        ${persona.name.padEnd(20)} sesja x${persona.sessionScale} | ` +
+          `pomijanie x${persona.skipScale} | przewijanie ${(persona.seekChance * 100).toFixed(0)}%`,
+      );
+    }
+  }
+  console.log(`${OK}Przewijanie w utworze: ${env.SEEK_ENABLED ? 'wlaczone' : 'wylaczone'}`);
+  console.log(
+    `${OK}Ustepowanie innym urzadzeniom: ` +
+      `${env.YIELD_ON_FOREIGN_DEVICE ? `tak, sprawdzanie co ${env.YIELD_RECHECK_MINUTES} min` : 'nie'}`,
+  );
+
+  heading('Panel i baza danych');
+  if (env.PANEL) {
+    console.log(`${OK}Panel wlaczony: http://${env.PANEL_HOST}:${env.PANEL_PORT}`);
+    if (env.PANEL_HOST === '0.0.0.0') {
+      console.log(
+        `${WARN}PANEL_HOST=0.0.0.0 wystawia panel na caly swiat. ` +
+          `Zabezpiecz go firewallem albo postaw za reverse proxy z HTTPS.`,
+      );
+    }
+  } else {
+    console.log(`${OK}Panel wylaczony (PANEL=false) — worker dziala samodzielnie`);
+  }
+
+  if (env.DB_ENABLED) {
+    const error = await testConnection(env);
+    if (error) {
+      console.log(`${FAIL}Brak polaczenia z baza ${env.DB_USER}@${env.DB_HOST}:${env.DB_PORT}/${env.DB_NAME}`);
+      console.log(`        ${error}`);
+      problems += 1;
+    } else {
+      console.log(`${OK}Baza danych odpowiada (${env.DB_HOST}:${env.DB_PORT}/${env.DB_NAME})`);
+    }
+  } else {
+    console.log(`${OK}Baza wylaczona — historia odtwarzania nie bedzie zapisywana`);
+  }
+
+  heading('Pliki i katalogi');
+  for (const [label, path] of [
+    ['Katalog danych', env.DATA_DIR],
+    ['Profil przegladarki', env.PROFILE_DIR],
+  ] as const) {
+    const absolute = resolvePath(path);
+    const exists = existsSync(absolute);
+    console.log(`${exists ? OK : WARN}${label}: ${absolute}${exists ? '' : ' (zostanie utworzony)'}`);
+  }
+
+  const profileExists = existsSync(resolvePath(env.PROFILE_DIR, 'Default'));
+  console.log(
+    profileExists
+      ? `${OK}Profil zawiera zapisana sesje — logowanie zapewne nie bedzie potrzebne`
+      : `${WARN}Profil jest pusty — przy pierwszym starcie program poprosi o kod z e-maila`,
+  );
+
+  console.log();
+  if (problems === 0) {
+    console.log('Konfiguracja wyglada poprawnie. Nastepny krok: npm run login\n');
+  } else {
+    console.log(`Znaleziono ${problems} problem(y) do naprawienia przed startem.\n`);
+    process.exit(1);
+  }
+}
+
+main().catch((err: unknown) => {
+  if (err instanceof ConfigError) {
+    console.error(`\n[x] ${err.message}\n`);
+    process.exit(2);
+  }
+  console.error('\n[x] Nieoczekiwany blad:', err);
+  process.exit(1);
+});
