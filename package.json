@@ -1,0 +1,36 @@
+{
+  "name": "spotify-wrapped-auto",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Edukacyjny symulator odtwarzania playlist Spotify — praca 24/7 na VPS z realistycznymi przerwami",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "login": "tsx src/cli/login.ts",
+    "check": "tsx src/cli/check.ts",
+    "db:init": "tsx src/cli/db-init.ts",
+    "panel:user": "tsx src/cli/panel-user.ts",
+    "panel:dev": "npm --prefix panel run dev",
+    "panel:build": "npm --prefix panel run build",
+    "panel:start": "npm --prefix panel run start",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "mysql2": "^3.11.5",
+    "playwright-core": "^1.49.1",
+    "zod": "^3.24.1",
+    "bcryptjs": "^2.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "@types/bcryptjs": "^2.4.6"
+  }
+}

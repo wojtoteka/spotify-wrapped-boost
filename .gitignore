@@ -1,0 +1,16 @@
+# zaleznosci i build
+node_modules/
+dist/
+
+# sekrety
+.env
+.env.local
+
+# dane runtime (profil przegladarki, stan, kod OTP, blokada instancji)
+data/
+logs/
+
+# system
+.DS_Store
+Thumbs.db
+*.log
