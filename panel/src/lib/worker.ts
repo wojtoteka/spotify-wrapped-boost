@@ -21,6 +21,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, openSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { parse as parseDotenv } from 'dotenv';
 import { panelEnv } from './env';
 import { execute } from './db';
 
@@ -125,6 +126,37 @@ async function tailStdout(lines = 6): Promise<string> {
   }
 }
 
+/** Wpisy z pliku .env albo pusty zestaw, gdy pliku nie ma lub jest nieczytelny. */
+function readEnvFile(path: string): Record<string, string> {
+  try {
+    return parseDotenv(readFileSync(path, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Srodowisko dla workera, czyli to samo, co zobaczylby po `npm start`
+ * w swiezo otwartym terminalu.
+ *
+ * Panel wczytuje glowny .env do wlasnego procesu raz, przy starcie, i od tej
+ * pory trzyma jego migawke. Worker korzysta z dotenv, a ten z zalozenia nie
+ * nadpisuje zmiennych juz obecnych w srodowisku - odziedziczona migawka
+ * wygralaby wiec z plikiem i "Restart" oddawalby workera z ustawieniami
+ * sprzed godzin, mimo ze .env dawno poprawiony. A po to wlasnie jest restart.
+ * Dlatego plik jest czytany tutaj, na nowo, przy kazdym uruchomieniu, i to on
+ * ma pierwszenstwo przed tym, co panel nosi w sobie.
+ */
+function workerEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+
+  // panel/.env sluzy wylacznie panelowi; worker go nie czyta, wiec nie moze
+  // go dostac takze tylnymi drzwiami, przez dziedziczone srodowisko
+  for (const key of Object.keys(readEnvFile(resolve(process.cwd(), '.env')))) delete env[key];
+
+  return { ...env, ...readEnvFile(resolve(projectRoot, '.env')) };
+}
+
 /**
  * Odpala proces i czeka, az sie zglosi. Bez wpisu w dzienniku i bez sprawdzania,
  * czy przypadkiem juz nie dziala - o to pytaja funkcje wyzej, bo kazda z nich
@@ -150,7 +182,7 @@ async function spawnWorker(): Promise<WorkerProcess> {
     cwd: projectRoot, // worker czyta .env, music.json i data/ ze sciezek wzglednych
     detached: true,
     stdio: ['ignore', out, out],
-    env: process.env,
+    env: workerEnv(), // .env czytany teraz, a nie migawka sprzed startu panelu
   });
 
   let exitedEarly: number | null = null;
