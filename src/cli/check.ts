@@ -153,11 +153,13 @@ async function main(): Promise<void> {
     console.log(`${exists ? OK : WARN}${label}: ${absolute}${exists ? '' : ' (zostanie utworzony)'}`);
   }
 
-  const profileExists = existsSync(resolvePath(env.PROFILE_DIR, 'Default'));
+  // Nosnikiem sesji jest auth-state.json, a nie sam profil Chrome: ciasteczka
+  // logowania Spotify sa sesyjne, wiec profil na dysku ich nie zachowuje.
+  const authStateExists = existsSync(resolvePath(env.DATA_DIR, 'auth-state.json'));
   console.log(
-    profileExists
-      ? `${OK}Profil zawiera zapisana sesje, logowanie zapewne nie bedzie potrzebne`
-      : `${WARN}Profil jest pusty, przy pierwszym starcie program poprosi o kod z e-maila`,
+    authStateExists
+      ? `${OK}Zapisana sesja istnieje (data/auth-state.json), logowanie zapewne nie bedzie potrzebne`
+      : `${WARN}Brak zapisanej sesji, przy pierwszym starcie program poprosi o kod z e-maila`,
   );
 
   console.log();

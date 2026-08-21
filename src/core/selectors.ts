@@ -76,6 +76,14 @@ export const SELECTORS = {
     'input[inputmode="numeric"]',
   ],
 
+  /** Widget reCAPTCHA (checkbox v2 lub wersja niewidzialna) na formularzu logowania. */
+  recaptchaFrame: [
+    'iframe[src*="recaptcha"]',
+    'iframe[title*="recaptcha" i]',
+    'div.g-recaptcha[data-sitekey]',
+    '#recaptcha[data-sitekey]',
+  ],
+
   /** Checkbox zapamietania sesji, przedluza jej zycie. */
   rememberMe: [
     'input#login-remember',
@@ -91,11 +99,22 @@ export const SELECTORS = {
     'figure[data-testid="user-widget-avatar"]',
   ],
 
-  /** Duzy zielony przycisk odtwarzania na stronie playlisty. */
+  /**
+   * Duzy zielony przycisk odtwarzania NA STRONIE PLAYLISTY.
+   *
+   * Kazdy kafelek biblioteki w lewym pasku ma wlasny [data-testid="play-button"].
+   * Na stronie playlisty naliczylismy ich 24, a PIERWSZY w DOM to
+   * "Play Liked Songs" - przez to program wlaczal polubione utwory zamiast
+   * wybranej playlisty. Dlatego kazdy kandydat jest zakotwiczony w <main>
+   * (pasek boczny i topbar sa poza nim) i nie wolno tu dopisac golego
+   * 'button[data-testid="play-button"]'.
+   */
   playlistPlay: [
-    'button[data-testid="play-button"]',
-    '[data-testid="action-bar-row"] button[data-testid="play-button"]',
-    'button[data-testid="play-pause-button"]',
+    'main [data-testid="action-bar-row"] button[data-testid="play-button"]',
+    'main [data-testid="action-bar"] button[data-testid="play-button"]',
+    'main [data-testid="playlist-page"] button[data-testid="play-button"]',
+    'main button[data-testid="play-button"]',
+    'main button[data-testid="play-pause-button"]',
   ],
 
   /** Przycisk play/pause na dolnym pasku sterowania. */

@@ -10,7 +10,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createInterface, type Interface } from 'node:readline';
-import { sleep } from './time.js';
 import type { Logger } from './logger.js';
 
 export class OtpTimeoutError extends Error {}
@@ -25,6 +24,28 @@ export interface OtpRequest {
 /** Zostawia w kodzie wylacznie cyfry i przycina do 10 znakow. */
 function normalizeCode(raw: string): string {
   return raw.replace(/\D/g, '').slice(0, 10);
+}
+
+/**
+ * Pauza miedzy zerknieciami na plik z kodem.
+ *
+ * Celowo nie korzysta z `sleep()` z util/time: tamten odpina timer (`unref`),
+ * wiec bez podlaczonego terminala nic nie trzymaloby petli zdarzen i proces
+ * konczylby sie w trakcie czekania na kod - czyli dokladnie w scenariuszu
+ * "VPS pod PM2, kod wrzucany do pliku".
+ */
+function waitBeforeNextLook(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(finish, ms);
+
+    function finish(): void {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', finish);
+      resolve();
+    }
+
+    signal?.addEventListener('abort', finish, { once: true });
+  });
 }
 
 /** Nasluchuje na pojawienie sie kodu w pliku; po odczycie plik jest kasowany. */
@@ -46,42 +67,77 @@ async function watchOtpFile(
         // plik mogl byc w trakcie zapisu, sprobujemy przy kolejnym obiegu
       }
     }
-    await sleep(2_000, signal);
+    await waitBeforeNextLook(2_000, signal);
   }
   return null;
 }
 
-/** Pyta o kod w terminalu, o ile proces ma podlaczony TTY. */
-function askOnTerminal(signal: AbortSignal | undefined): Promise<string | null> {
-  if (!process.stdin.isTTY) return Promise.resolve(null);
+/** Pytanie o kod w terminalu, dopiete do cyklu zycia jednego logowania. */
+interface TerminalReader {
+  /** Spelnia sie WYLACZNIE poprawnym kodem, nigdy pusta odpowiedzia. */
+  code: Promise<string>;
+  close(): void;
+}
 
-  return new Promise<string | null>((resolve) => {
-    let rl: Interface;
-    try {
-      rl = createInterface({ input: process.stdin, output: process.stdout });
-    } catch {
-      resolve(null);
-      return;
-    }
+/**
+ * Otwiera pytanie o kod w terminalu. Zwraca null, gdy proces nie ma TTY.
+ *
+ * Obietnica celowo nie ma sciezki "poddaje sie": pusty Enter, literowka albo
+ * zamkniete stdin nie moga zakonczyc logowania, bo w wyscigu z czekaniem na plik
+ * z kodem wygralyby natychmiast i program zglaszalby przekroczenie 15 minut
+ * w pierwszej sekundzie. Przy zlym wpisie po prostu pytamy jeszcze raz,
+ * a o koncu czekania decyduje wylacznie uplyw czasu.
+ */
+function openTerminalReader(log: Logger): TerminalReader | null {
+  if (!process.stdin.isTTY) return null;
 
-    const finish = (value: string | null): void => {
-      signal?.removeEventListener('abort', onAbort);
+  let rl: Interface;
+  try {
+    rl = createInterface({ input: process.stdin, output: process.stdout });
+  } catch {
+    return null;
+  }
+
+  let finished = false;
+
+  const code = new Promise<string>((resolve) => {
+    const ask = (): void => {
+      if (finished) return;
+
+      rl.question('  >> Kod z e-maila: ', (answer) => {
+        if (finished) return;
+
+        const normalized = normalizeCode(answer);
+        if (normalized.length >= 4) {
+          finished = true;
+          resolve(normalized);
+          return;
+        }
+
+        log.warn('To nie wyglada na kod (potrzebne co najmniej 4 cyfry), sprobuj jeszcze raz.');
+        ask();
+      });
+    };
+
+    // zamkniete stdin (Ctrl+D, brak konsoli) oddaje pole plikowi z kodem
+    rl.on('close', () => {
+      finished = true;
+    });
+
+    ask();
+  });
+
+  return {
+    code,
+    close(): void {
+      finished = true;
       try {
         rl.close();
       } catch {
         // zamkniecie zamknietego interfejsu jest nieszkodliwe
       }
-      resolve(value);
-    };
-
-    const onAbort = (): void => finish(null);
-    signal?.addEventListener('abort', onAbort, { once: true });
-
-    rl.question('  >> Kod z e-maila: ', (answer) => {
-      const code = normalizeCode(answer);
-      finish(code.length >= 4 ? code : null);
-    });
-  });
+    },
+  };
 }
 
 /**
@@ -98,12 +154,26 @@ export async function requestOtp(request: OtpRequest): Promise<string> {
   log.warn(`  1) wpisz kod tutaj w terminalu (dziala tylko z podlaczona konsola)`);
   log.warn(`  2) zapisz go do pliku:  echo 123456 > ${otpFile}`);
 
-  const code = await Promise.race([
-    askOnTerminal(signal),
-    watchOtpFile(otpFile, deadline, signal),
-  ]);
+  const terminal = openTerminalReader(log);
+  if (!terminal) {
+    log.warn('Terminal nie jest interaktywny, czekam wylacznie na plik z kodem.');
+  }
+
+  let code: string | null;
+  try {
+    // wygrywa ten kanal, ktory poda poprawny kod; czekanie na plik samo
+    // pilnuje terminu i po jego uplywie zwraca null
+    code = await Promise.race([
+      ...(terminal ? [terminal.code] : []),
+      watchOtpFile(otpFile, deadline, signal),
+    ]);
+  } finally {
+    terminal?.close();
+  }
 
   if (!code) {
+    if (signal?.aborted) throw new OtpTimeoutError('Oczekiwanie na kod OTP przerwane');
+
     throw new OtpTimeoutError(
       `Nie otrzymano kodu OTP w ciagu ${minutes} min. ` +
         `Uruchom ponownie i wpisz kod albo zapisz go do ${otpFile}`,

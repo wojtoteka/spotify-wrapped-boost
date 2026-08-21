@@ -5,12 +5,13 @@
  * podany w .env, tak, jak Spotify obsluguje dzis konta bez hasla. Jesli
  * w .env ustawiono SPOTIFY_PASSWORD, program probuje najpierw hasla.
  *
- * Dzieki trwalemu profilowi przegladarki kod jest potrzebny tylko przy
+ * Dzieki zrzutowi sesji w data/auth-state.json kod jest potrzebny tylko przy
  * pierwszym uruchomieniu albo po wygasnieciu sesji.
  */
 import type { Page } from 'playwright-core';
 import type { Env } from '../config/env.js';
 import type { Logger } from '../util/logger.js';
+import { bypassCaptchaIfPresent } from './captcha.js';
 import { requestOtp } from '../util/prompt.js';
 import { MINUTE, sleep } from '../util/time.js';
 import { clickFirst, firstVisible, humanDelay, isAnyVisible, typeHumanLike } from './dom.js';
@@ -26,9 +27,25 @@ export async function dismissOverlays(page: Page): Promise<void> {
   await clickFirst(page, SELECTORS.dismissDialog, 1_500);
 }
 
-/** Czy w biezacej karcie jestesmy zalogowani. */
-export async function isLoggedIn(page: Page, timeoutMs = 12_000): Promise<boolean> {
-  return isAnyVisible(page, SELECTORS.userWidget, timeoutMs);
+/**
+ * Czy w biezacej karcie jestesmy zalogowani.
+ *
+ * Zamiast czekac caly limit na awatar, scigamy dwa sygnaly: awatar znaczy
+ * "zalogowany", a widoczny przycisk logowania znaczy "na pewno nie". Dzieki temu
+ * odpowiedz negatywna pada od razu, a na pozytywna mozemy czekac dluzej -
+ * web player po zimnym starcie potrafi rysowac awatar kilkanascie sekund
+ * i krotszy limit falszywie zglaszal brak sesji.
+ */
+export async function isLoggedIn(page: Page, timeoutMs = 25_000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+
+  do {
+    if (await isAnyVisible(page, SELECTORS.userWidget, 400)) return true;
+    if (await isAnyVisible(page, SELECTORS.loginEntry, 250)) return false;
+    await sleep(400);
+  } while (Date.now() < deadline);
+
+  return false;
 }
 
 /** Wpisuje kod OTP. Obsluguje zarowno jedno pole, jak i rozbicie na 6 kratek. */
@@ -81,7 +98,7 @@ export async function ensureLoggedIn(
   await dismissOverlays(page);
 
   if (await isLoggedIn(page)) {
-    log.info('Sesja z profilu przegladarki jest wazna, logowanie pominiete');
+    log.info('Zapisana sesja jest wazna, logowanie pominiete');
     return;
   }
 
@@ -118,6 +135,7 @@ export async function ensureLoggedIn(
   await clickFirst(page, SELECTORS.loginSubmit, 8_000);
   await sleep(2_500, signal);
   await dismissOverlays(page);
+  await bypassCaptchaIfPresent(page, env, log);
 
   let authenticated = false;
 
@@ -145,6 +163,7 @@ export async function ensureLoggedIn(
     if (signal?.aborted) throw new AuthError('Logowanie przerwane');
     await sleep(4_000, signal);
     await dismissOverlays(page);
+    await bypassCaptchaIfPresent(page, env, log);
     if (await isLoggedIn(page, 8_000)) {
       log.info('Zalogowano pomyslnie');
       return;

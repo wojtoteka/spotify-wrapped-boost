@@ -25,7 +25,7 @@ import type { Logger } from '../util/logger.js';
 import type { Recorder } from '../db/repository.js';
 import { chance, randomInt } from '../util/random.js';
 import { MINUTE, SECOND, formatDuration, nextMidnight, sleep, sleepUntil } from '../util/time.js';
-import { launchBrowser, type BrowserSession } from './browser.js';
+import { checkWidevine, launchBrowser, type BrowserSession } from './browser.js';
 import { ensureLoggedIn } from './auth.js';
 import { PlaybackError, SpotifyPlayer } from './player.js';
 import { PlaylistPicker } from './picker.js';
@@ -68,6 +68,9 @@ export class Orchestrator {
   private browser: BrowserSession | null = null;
   private player: SpotifyPlayer | null = null;
   private consecutiveFailures = 0;
+
+  /** Wynik testu Widevine dla biezacej przegladarki; null = jeszcze nie sprawdzono. */
+  private drmAvailable: boolean | null = null;
 
   /** Ostatnio opublikowana migawka, panel czyta ja z bazy. */
   private snapshot: StatusSnapshot = {
@@ -135,13 +138,52 @@ export class Orchestrator {
 
     this.browser = await launchBrowser(this.env, this.log.child('browser'));
     await ensureLoggedIn(this.browser.page, this.env, this.log.child('auth'), this.signal);
+    await this.browser.saveAuthState();
+    await this.verifyDrm();
 
     this.player = new SpotifyPlayer(this.browser.page, this.env, this.log.child('player'));
     return this.player;
   }
 
+  /**
+   * Test Widevine tuz po zalogowaniu.
+   *
+   * Bez modulu DRM web player wyglada normalnie i przycisk play daje sie klikac,
+   * tylko muzyka nigdy nie rusza. Sprawdzenie tego raz na przegladarke zamienia
+   * pozniejsza zagadke w konkretny komunikat.
+   */
+  private async verifyDrm(): Promise<void> {
+    if (!this.browser) return;
+
+    const drm = await checkWidevine(this.browser.page);
+    this.drmAvailable = drm.ok;
+
+    if (drm.ok) {
+      this.log.info(`Widevine dziala (${drm.detail}), odtwarzanie jest mozliwe`);
+      return;
+    }
+
+    this.log.error(
+      `Przegladarka nie ma dzialajacego modulu Widevine (${drm.detail}). ` +
+        `Spotify nie odtworzy ani jednej sekundy. Sprawdz kolejno: ` +
+        `BROWSER_CHANNEL musi wskazywac prawdziwego Chrome (nie Chromium), ` +
+        `HEADLESS=false (na VPS pod xvfb-run), ` +
+        `a katalog WidevineCdm musi istniec w instalacji Chrome.`,
+    );
+    await this.recorder.logEvent('error', 'drm_missing', `Widevine niedostepny: ${drm.detail}`);
+  }
+
   /** Zamyka przegladarke, zeby nastepny obieg wystartowal od czystego stanu. */
   private async teardownBrowser(): Promise<void> {
+    // sesja musi trafic na dysk PRZED zamknieciem: ciasteczka logowania Spotify
+    // sa sesyjne, wiec zamkniety Chrome zabiera je ze soba i kolejny start
+    // znowu prosilby o kod z e-maila
+    try {
+      await this.browser?.saveAuthState();
+    } catch {
+      // brak zapisu to najwyzej ponowne logowanie, nie powod do przerwania
+    }
+
     try {
       await this.browser?.close();
     } catch {
@@ -149,6 +191,7 @@ export class Orchestrator {
     }
     this.browser = null;
     this.player = null;
+    this.drmAvailable = null;
   }
 
   // ------------------------------------------------------------------ bramki
@@ -276,9 +319,14 @@ export class Orchestrator {
     await player.openPlaylist(playlist);
 
     if (!(await player.startPlayback())) {
+      // test DRM zrobiony przy starcie przegladarki pozwala od razu wskazac winnego
+      const cause =
+        this.drmAvailable === false
+          ? 'Przegladarka nie ma modulu Widevine (szczegoly w logu przy starcie przegladarki).'
+          : 'Widevine dziala, wiec sprawdz przede wszystkim, czy konto ma aktywne Premium.';
+
       throw new PlaybackError(
-        `Nie udalo sie uruchomic odtwarzania playlisty "${playlist.name}". ` +
-          `Najczestsza przyczyna: konto bez Premium albo brak modulu Widevine w przegladarce.`,
+        `Nie udalo sie uruchomic odtwarzania playlisty "${playlist.name}". ${cause}`,
       );
     }
 

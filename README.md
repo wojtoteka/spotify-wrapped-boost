@@ -385,14 +385,33 @@ urządzenia.
 ## Rozwiązywanie problemów
 
 **Muzyka nie startuje, w logach `Nie udalo sie uruchomic odtwarzania`**
-Najczęściej brak Widevine. Sprawdź, czy działa prawdziwy Chrome
-(`google-chrome-stable --version`), a nie Chromium, i czy `HEADLESS=false`.
-Sprawdź też, czy konto ma Premium.
+Zajrzyj do linii zaraz po zalogowaniu. Program sam testuje DRM i wypisuje
+`Widevine dziala (com.widevine.alpha)` albo błąd z powodem.
+
+- Jest błąd Widevine → sprawdź, czy uruchamia się prawdziwy Chrome
+  (`google-chrome-stable --version`), a nie Chromium, czy `HEADLESS=false`
+  i czy w katalogu instalacyjnym Chrome istnieje podkatalog `WidevineCdm`.
+- Widevine działa, a muzyka i tak stoi → to niemal na pewno konto bez Premium.
+
+> Uwaga dla modyfikujących `browser.ts`: nie dodawaj własnej flagi
+> `--disable-features`. Chrome honoruje wyłącznie **ostatnie** wystąpienie tego
+> przełącznika, a nasze argumenty trafiają za domyślnymi Playwrighta, więc
+> własna lista kasuje całą jego. Nie przywracaj też domyślnego
+> `--disable-component-update`: to on blokuje rejestrację modułu Widevine
+> i przez niego odtwarzanie nie rusza ani na sekundę.
 
 **`Nie znalazlem pola na adres e-mail`**
 Spotify zmienił formularz logowania albo pokazał captchę. Uruchom
 `npm run login` z widocznym oknem (lokalnie albo przez VNC do Xvfb) i przejdź
-logowanie ręcznie, sesja zapisze się w profilu.
+logowanie ręcznie, sesja zapisze się w `data/auth-state.json`.
+
+**Program przy każdym starcie prosi o kod z e-maila**
+Nośnikiem sesji jest `data/auth-state.json`, a nie profil Chrome: Spotify
+wydaje `sp_dc` i `sp_key` jako ciasteczka sesyjne, których przeglądarka
+z zasady nie zapisuje na dysk. Program zamienia je na trwałe i zrzuca do tego
+pliku przy logowaniu oraz przed każdym zamknięciem przeglądarki. Jeśli kod
+wraca mimo to, sprawdź w logu linię `Wczytano zapisana sesje (N ciasteczek
+Spotify)` i uprawnienia do zapisu w `DATA_DIR`.
 
 **Worker startuje i od razu kończy z kodem 3**
 Działa druga instancja. Sprawdź `pm2 list`; jeśli żadnej nie ma, skasuj

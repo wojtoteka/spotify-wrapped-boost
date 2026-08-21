@@ -102,6 +102,10 @@ const EnvSchema = z.object({
   OTP_FILE: text('./data/otp.txt'),
   OTP_TIMEOUT_MINUTES: numeric(15).pipe(z.number().int().min(1)),
 
+  // obchodzenie recaptcha przez CapMonster Cloud
+  CAPTCHA_BYPASS_ENABLED: boolish(false),
+  CAPMONSTER_API_KEY: text(''),
+
   // panel webowy
   PANEL: boolish(false),
   PANEL_PORT: numeric(3000).pipe(z.number().int().min(1).max(65535)),
@@ -164,6 +168,12 @@ function assertConsistency(env: z.infer<typeof EnvSchema>): void {
   if (env.PANEL_HOST !== '127.0.0.1' && env.PANEL_HOST !== '0.0.0.0' && env.PANEL_HOST !== 'localhost') {
     throw new ConfigError(
       `PANEL_HOST musi byc 127.0.0.1 (tylko lokalnie) albo 0.0.0.0 (z sieci), a jest "${env.PANEL_HOST}"`,
+    );
+  }
+
+  if (env.CAPTCHA_BYPASS_ENABLED && !env.CAPMONSTER_API_KEY) {
+    throw new ConfigError(
+      'CAPTCHA_BYPASS_ENABLED=true wymaga CAPMONSTER_API_KEY (klucz z https://dash.capmonster.cloud/).',
     );
   }
 }

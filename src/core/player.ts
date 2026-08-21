@@ -1,10 +1,11 @@
 /**
  * Sterowanie web playerem Spotify.
  *
- * Kluczowa decyzja projektowa: stan odtwarzania sprawdzamy po licznku pozycji
- * w utworze, a nie po etykiecie przycisku play/pause. Etykieta jest tlumaczona
- * na jezyk konta, wiec porownywanie jej do "Pause"/"Play" psulo by sie u kazdego,
- * kto ma polski interfejs. Rosnaca pozycja to jednoznaczny dowod, ze muzyka leci.
+ * Kluczowa decyzja projektowa: stan odtwarzania czytamy prosto z elementu
+ * <video>/<audio> web playera, a nie z etykiety przycisku play/pause. Etykieta
+ * jest tlumaczona na jezyk konta, wiec porownywanie jej do "Pause"/"Play" psulo
+ * by sie u kazdego, kto ma polski interfejs. Metoda zapasowa, gdy elementu media
+ * jeszcze nie ma, to rosnacy licznik pozycji w utworze.
  */
 import type { Page } from 'playwright-core';
 import type { Env } from '../config/env.js';
@@ -67,10 +68,49 @@ export class SpotifyPlayer {
   }
 
   /**
+   * Odczyt prosto z elementu media web playera.
+   *
+   * Zwraca null, gdy strona nie ma jeszcze zadnego <video>/<audio> - wtedy
+   * decyduje metoda zapasowa oparta na liczniku w interfejsie.
+   *
+   * UWAGA: nie da sie tu porownywac `currentTime`. Spotify podaje dzwiek przez
+   * MSE w krotkim, przewijanym buforze, wiec `currentTime` skacze w kolko
+   * (np. 6.0 -> 3.4 -> 0.7) mimo ze muzyka gra bez przerwy. Jednoznaczny
+   * jest dopiero stan `paused` w polaczeniu z gotowoscia bufora.
+   */
+  private async mediaElementPlaying(): Promise<boolean | null> {
+    try {
+      return await this.page.evaluate(() => {
+        // projekt nie ma wlaczonej biblioteki typow DOM, stad reczne rzutowanie
+        const { document } = globalThis as unknown as {
+          document: {
+            querySelectorAll(selector: string): ArrayLike<{ paused: boolean; readyState: number }>;
+          };
+        };
+
+        const media = Array.from(document.querySelectorAll('video, audio'));
+        if (!media.length) return null;
+
+        // HAVE_CURRENT_DATA (2) wystarczy, zeby uznac strumien za zywy
+        return media.some((element) => !element.paused && element.readyState >= 2);
+      });
+    } catch {
+      // nawigacja w trakcie odczytu, niech zdecyduje metoda zapasowa
+      return null;
+    }
+  }
+
+  /**
    * Czy odtwarzanie faktycznie trwa.
-   * Porownuje pozycje w dwoch odczytach oddalonych o `probeMs`.
+   *
+   * Najpierw pyta element media (natychmiastowe i niezalezne od zmian layoutu),
+   * a dopiero gdy go nie ma, porownuje licznik pozycji w dwoch odczytach
+   * oddalonych o `probeMs`.
    */
   async isPlaying(probeMs = 3_500): Promise<boolean> {
+    const fromMedia = await this.mediaElementPlaying();
+    if (fromMedia === true) return true;
+
     const first = await this.playbackPositionSeconds();
     if (first === null) return false;
 
@@ -82,6 +122,49 @@ export class SpotifyPlayer {
     return second !== first;
   }
 
+  /**
+   * Czy gra wlasnie ta playlista, a nie jakis inny kontekst.
+   *
+   * Przycisk w pasku akcji playlisty opisuje sam siebie: "Play <nazwa>", gdy
+   * ta playlista stoi, i "Pause <nazwa>", gdy to ona leci. Interfejs wymuszamy
+   * na en-US (locale w browser.ts), wiec czasownik jest przewidywalny.
+   * Nierozpoznana etykieta daje null - wtedy nie mamy zdania i nie blokujemy
+   * odtwarzania tylko dlatego, ze Spotify zmienil opis.
+   */
+  private async playlistContextActive(): Promise<boolean | null> {
+    const button = await firstVisible(this.page, SELECTORS.playlistPlay, 3_000);
+    if (!button) return null;
+
+    let label: string | null = null;
+    try {
+      label = await button.getAttribute('aria-label', { timeout: 2_000 });
+    } catch {
+      return null;
+    }
+    if (!label) return null;
+
+    if (/^\s*pause\b/i.test(label)) return true;
+    if (/^\s*play\b/i.test(label)) return false;
+    return null;
+  }
+
+  /**
+   * Muzyka leci I leci z otwartej playlisty.
+   *
+   * Sam fakt odtwarzania nie wystarcza: zapasowe sciezki startu (przycisk na
+   * dolnym pasku, spacja) wznawiaja to, co web player mial ostatnio zaladowane,
+   * wiec bez tej kontroli program potrafilby zaliczyc sesje cudzemu kontekstowi.
+   */
+  private async playbackConfirmed(): Promise<boolean> {
+    if (!(await this.isPlaying())) return false;
+
+    if ((await this.playlistContextActive()) === false) {
+      this.log.warn('Cos gra, ale nie jest to otwarta playlista, nie zaliczam startu');
+      return false;
+    }
+    return true;
+  }
+
   /** Startuje odtwarzanie playlisty. Zwraca true, gdy muzyka faktycznie ruszyla. */
   async startPlayback(): Promise<boolean> {
     if (!(await clickFirst(this.page, SELECTORS.playlistPlay, 15_000))) {
@@ -89,17 +172,29 @@ export class SpotifyPlayer {
       return false;
     }
 
-    // web player potrzebuje chwili na inicjalizacje strumienia i DRM
-    await sleep(6_000);
+    // web player potrzebuje chwili na inicjalizacje strumienia i DRM, a licencja
+    // Widevine przy pierwszym odtworzeniu w sesji bywa wolna - stad kilka prob
+    // zamiast jednego sztywnego opoznienia
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await sleep(5_000);
+      if (await this.playbackConfirmed()) return true;
 
-    if (await this.isPlaying()) return true;
+      // modal moglby zaslaniac pasek sterowania (np. upsell/"otworz w aplikacji"),
+      // dismissOverlays przed kolejna proba klikniecia
+      await dismissOverlays(this.page);
 
-    // jedna proba ratunkowa dolnym przyciskiem play/pause
-    this.log.warn('Odtwarzanie nie ruszylo, probuje przyciskiem na pasku sterowania');
-    await clickFirst(this.page, SELECTORS.playPause, 8_000);
-    await sleep(5_000);
+      if (attempt === 0) {
+        this.log.warn('Odtwarzanie nie ruszylo, probuje przyciskiem na pasku sterowania');
+        await clickFirst(this.page, SELECTORS.playPause, 8_000);
+      } else {
+        // ostatnia deska ratunku: spacja to natywny skrot play/pause web playera,
+        // dziala nawet gdy przycisk jest zaslonisty albo selektor sie nie zgadza
+        this.log.warn('Nadal cisza, probuje skrotu klawiszowego (spacja)');
+        await this.page.keyboard.press('Space').catch(() => undefined);
+      }
+    }
 
-    return this.isPlaying();
+    return this.playbackConfirmed();
   }
 
   /** Wznawia odtwarzanie po pauzie. */
