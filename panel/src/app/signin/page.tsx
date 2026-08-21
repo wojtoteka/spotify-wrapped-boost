@@ -39,7 +39,7 @@ export default async function SignInPage({
   return (
     <div className="signin-page">
       <div className="signin-box">
-        <h1>spotify-wrapped-auto</h1>
+        <h1>spotify-wrapped-boost</h1>
         <p>Panel sterowania. Zaloguj sie kontem zalozonym poleceniem npm run panel:user.</p>
 
         {error && <div className="note note-bad">Nieprawidlowy adres e-mail lub haslo.</div>}

@@ -116,7 +116,7 @@ const EnvSchema = z.object({
   DB_PORT: numeric(3306).pipe(z.number().int().min(1).max(65535)),
   DB_USER: text('spotify'),
   DB_PASSWORD: text(''),
-  DB_NAME: text('spotify_wrapped_auto'),
+  DB_NAME: text('spotify_wrapped_boost'),
 });
 
 export type Env = z.infer<typeof EnvSchema> & {

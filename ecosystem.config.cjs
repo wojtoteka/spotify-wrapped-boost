@@ -1,9 +1,9 @@
 /**
  * Konfiguracja PM2, trzy procesy trzymane przy zyciu na VPS.
  *
- *   swa-xvfb   wirtualny ekran :99
- *   swa-worker wlasciwy program (odtwarzanie)
- *   swa-panel  panel webowy (tylko przy PANEL=true)
+ *   swb-xvfb   wirtualny ekran :99
+ *   swb-worker wlasciwy program (odtwarzanie)
+ *   swb-panel  panel webowy (tylko przy PANEL=true)
  *
  * Dlaczego wirtualny ekran, a nie tryb headless:
  * Spotify odtwarza muzyke przez Widevine (DRM), a ten nie dziala w Chromie
@@ -14,7 +14,7 @@
  * Uruchomienie:
  *   pm2 start ecosystem.config.cjs
  *   pm2 save && pm2 startup     # start po restarcie maszyny
- *   pm2 logs swa-worker
+ *   pm2 logs swb-worker
  */
 const path = require('node:path');
 
@@ -35,7 +35,7 @@ function panelEnabled() {
 
 const apps = [
   {
-    name: 'swa-xvfb',
+    name: 'swb-xvfb',
     script: 'Xvfb',
     args: `${DISPLAY} -screen 0 1440x900x24 -nolisten tcp -ac`,
     cwd: root,
@@ -46,7 +46,7 @@ const apps = [
     error_file: path.join(root, 'logs', 'xvfb.err.log'),
   },
   {
-    name: 'swa-worker',
+    name: 'swb-worker',
     script: path.join(root, 'dist', 'index.js'),
     cwd: root,
     // jedna instancja i ani jednej wiecej, dwie kopie grajace na jednym koncie
@@ -77,7 +77,7 @@ const apps = [
 
 if (panelEnabled()) {
   apps.push({
-    name: 'swa-panel',
+    name: 'swb-panel',
     script: 'npm',
     args: 'run start',
     cwd: path.join(root, 'panel'),

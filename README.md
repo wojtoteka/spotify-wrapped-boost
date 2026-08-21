@@ -1,4 +1,4 @@
-# spotify-wrapped-auto
+# spotify-wrapped-boost
 
 Automat, który odtwarza wybrane playlisty Spotify na serwerze i robi to tak,
 żeby wyglądało to jak słuchanie przez człowieka, z przerwami, ciszą nocną,
@@ -119,8 +119,8 @@ w prawdziwym Chrome. Dlatego:
 ## Instalacja na VPS
 
 ```bash
-git clone <adres-repozytorium> spotify-wrapped-auto
-cd spotify-wrapped-auto
+git clone <adres-repozytorium> spotify-wrapped-boost
+cd spotify-wrapped-boost
 
 # instaluje Node, Chrome, Xvfb, PM2 i opcjonalnie MariaDB
 sudo bash scripts/setup-vps.sh
@@ -152,7 +152,7 @@ I start:
 ```bash
 pm2 start ecosystem.config.cjs
 pm2 save && pm2 startup     # start po restarcie maszyny
-pm2 logs swa-worker
+pm2 logs swb-worker
 ```
 
 ## Konfiguracja
@@ -399,7 +399,7 @@ Działa druga instancja. Sprawdź `pm2 list`; jeśli żadnej nie ma, skasuj
 osierocony `data/worker.lock`.
 
 **Panel pokazuje „Brak kontaktu"**
-Worker nie zaktualizował statusu od 5 minut. `pm2 logs swa-worker`.
+Worker nie zaktualizował statusu od 5 minut. `pm2 logs swb-worker`.
 
 **Panel nie chce się zbudować, `EISDIR: readlink`**
 Projekt leży na exFAT. Przenieś go na ext4 albo NTFS.

@@ -5,7 +5,7 @@ import { NavLink } from '@/components/NavLink';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'spotify-wrapped-auto',
+  title: 'spotify-wrapped-boost',
   description: 'Panel sterowania i statystyk',
   robots: { index: false, follow: false },
 };
@@ -40,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <header className="topbar">
               <div className="topbar-inner">
                 <div className="brand">
-                  spotify-wrapped-auto
+                  spotify-wrapped-boost
                   <span>panel sterowania</span>
                 </div>
 

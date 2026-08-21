@@ -1,5 +1,5 @@
 -- ---------------------------------------------------------------------------
---  spotify-wrapped-auto, schemat bazy (MySQL 8 / MariaDB 10.5+)
+--  spotify-wrapped-boost, schemat bazy (MySQL 8 / MariaDB 10.5+)
 --
 --  Baza jest wspolna dla dwoch procesow:
 --    * worker, zapisuje historie odtwarzania i swoj stan (heartbeat),

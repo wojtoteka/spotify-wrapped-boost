@@ -51,7 +51,7 @@ ${script}
 const loginBody = `
 <div class="signin-page">
   <div class="signin-box">
-    <h1>spotify-wrapped-auto</h1>
+    <h1>spotify-wrapped-boost</h1>
     <p>Panel sterowania. Zaloguj sie kontem zalozonym poleceniem npm run panel:user.</p>
 
     <form onsubmit="return false">
@@ -263,7 +263,7 @@ const logHtml = logLines
 const panelBody = `
 <header class="topbar">
   <div class="topbar-inner">
-    <div class="brand">spotify-wrapped-auto<span>panel sterowania</span></div>
+    <div class="brand">spotify-wrapped-boost<span>panel sterowania</span></div>
 
     <nav class="nav">
       <a href="#" data-widok="pulpit" aria-current="page">Pulpit</a>
@@ -533,7 +533,7 @@ const panelBody = `
         <p class="eyebrow">co i jak czesto gra</p>
         <h1>Playlisty</h1>
       </div>
-      <p class="mono">/opt/spotify-wrapped-auto/music.json</p>
+      <p class="mono">/opt/spotify-wrapped-boost/music.json</p>
     </div>
 
     <div class="card">
@@ -585,7 +585,7 @@ const panelBody = `
         <p class="eyebrow">dziennik pracy</p>
         <h1>Logi</h1>
       </div>
-      <p class="mono">/opt/spotify-wrapped-auto/logs/app.log &middot; 4.18 MB</p>
+      <p class="mono">/opt/spotify-wrapped-boost/logs/app.log &middot; 4.18 MB</p>
     </div>
 
     <div class="card card--table">
@@ -664,13 +664,13 @@ const panelScript = `${themeScript}
 
 writeFileSync(
   resolve(root, 'podglad-login.html'),
-  document('Podglad logowania, spotify-wrapped-auto', loginBody, themeScript),
+  document('Podglad logowania, spotify-wrapped-boost', loginBody, themeScript),
   'utf8',
 );
 
 writeFileSync(
   resolve(root, 'podglad-panel.html'),
-  document('Podglad panelu, spotify-wrapped-auto', panelBody, panelScript),
+  document('Podglad panelu, spotify-wrapped-boost', panelBody, panelScript),
   'utf8',
 );
 

@@ -29,7 +29,7 @@ async function main(): Promise<void> {
   const log = createLogger('app');
 
   log.info('='.repeat(72));
-  log.info('spotify-wrapped-auto, projekt edukacyjny');
+  log.info('spotify-wrapped-boost, projekt edukacyjny');
   log.info(`Strefa czasowa: ${env.TZ} | PID: ${process.pid}`);
   log.info('='.repeat(72));
 

@@ -88,7 +88,7 @@ export function LiveStatus({ initial }: { initial: Payload }) {
         <div className="note note-bad">
           Worker nie odzywa sie od {formatDateTime(status.updatedAt)}. Sprawdz, czy proces dziala
           (<span className="mono">pm2 status</span> albo{' '}
-          <span className="mono">systemctl status spotify-wrapped-auto</span>).
+          <span className="mono">systemctl status spotify-wrapped-boost</span>).
         </div>
       )}
 

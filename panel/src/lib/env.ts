@@ -42,7 +42,7 @@ export const panelEnv = {
     port: number('DB_PORT', 3306),
     user: text('DB_USER', 'spotify'),
     password: text('DB_PASSWORD', ''),
-    database: text('DB_NAME', 'spotify_wrapped_auto'),
+    database: text('DB_NAME', 'spotify_wrapped_boost'),
   },
 
   /** Sciezki wspoldzielone z workerem, panel czyta i edytuje te same pliki. */

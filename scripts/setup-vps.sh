@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Przygotowanie swiezego VPS-a (Debian 12 / Ubuntu 22.04+) do uruchomienia
-# spotify-wrapped-auto.
+# spotify-wrapped-boost.
 #
 # Instaluje: Node.js 22, Google Chrome (z Widevine), Xvfb, PM2 i - opcjonalnie -
 # MariaDB. Skrypt jest idempotentny: mozna go uruchomic ponownie.
@@ -63,21 +63,21 @@ if [[ "${answer,,}" == "t" ]]; then
 
   DB_PASS="$(openssl rand -base64 18)"
   mysql <<SQL
-CREATE DATABASE IF NOT EXISTS spotify_wrapped_auto
+CREATE DATABASE IF NOT EXISTS spotify_wrapped_boost
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS 'spotify'@'localhost' IDENTIFIED BY '${DB_PASS}';
-GRANT ALL PRIVILEGES ON spotify_wrapped_auto.* TO 'spotify'@'localhost';
+GRANT ALL PRIVILEGES ON spotify_wrapped_boost.* TO 'spotify'@'localhost';
 FLUSH PRIVILEGES;
 SQL
 
-  ok "baza spotify_wrapped_auto utworzona"
+  ok "baza spotify_wrapped_boost utworzona"
   echo
   echo "  Wpisz do .env:"
   echo "    DB_ENABLED=true"
   echo "    DB_HOST=127.0.0.1"
   echo "    DB_USER=spotify"
   echo "    DB_PASSWORD=${DB_PASS}"
-  echo "    DB_NAME=spotify_wrapped_auto"
+  echo "    DB_NAME=spotify_wrapped_boost"
   echo
 else
   warn "pominieto - przy PANEL=true baza jest wymagana"
