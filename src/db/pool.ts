@@ -21,6 +21,12 @@ export function getPool(env: Env): Pool {
     database: env.DB_NAME,
     waitForConnections: true,
     connectionLimit: 5,
+    // Krotki limit na samo nawiazanie polaczenia. Domyslne 10 s znaczy, ze
+    // przy niedostepnej bazie (np. po restarcie WSL adres z DB_HOST przestaje
+    // istniec) KAZDE zapytanie zamraza worker na 10 s. Petla sesji odpytuje
+    // sterowanie co kilkanascie sekund, wiec obieg rozciagal sie z minuty
+    // do kilku - i program wygladal na zawieszony, mimo ze tylko czekal.
+    connectTimeout: 4_000,
     // dlugo dzialajacy proces nie moze trzymac w nieskonczonosc martwych polaczen
     idleTimeout: 60_000,
     enableKeepAlive: true,

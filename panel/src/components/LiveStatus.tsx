@@ -9,6 +9,7 @@ import {
   HEALTH_TONE,
   STATE_LABELS,
   STATE_TONE,
+  ago,
   countdown,
   formatDateTime,
   formatTime,
@@ -143,12 +144,19 @@ export function LiveStatus({ initial }: { initial: Payload }) {
         Milczacy worker znaczy co innego, gdy proces stoi (to normalne, wlasnie
         go zatrzymano), a co innego, gdy proces dziala i mimo to nie pisze -
         wtedy naprawde cos jest nie tak.
+
+        Ten komunikat ma teraz realne pokrycie: worker melduje sie co 20 sekund
+        NIEZALEZNIE od fazy, takze w srodku ciszy nocnej i dwugodzinnej przerwy.
+        Wczesniej status szedl do bazy tylko przy zmianie fazy, wiec kazda
+        dluzsza przerwa zapalala ten alarm przy programie w pelni sprawnym.
       */}
       {status && !status.alive && worker.running && (
         <div className="note note-bad">
-          Proces dziala (PID {worker.pid}), ale nie zapisal stanu od{' '}
-          {formatDateTime(status.updatedAt)}. Zajrzyj do <span className="mono">logow</span> albo
-          zrestartuj go przyciskiem nizej.
+          Proces dziala (PID {worker.pid}), ale nie odezwal sie od{' '}
+          {formatDateTime(status.updatedAt)}. Worker melduje sie co 20 sekund takze w trakcie
+          przerw i ciszy nocnej, wiec tak dluga cisza znaczy, ze cos go zablokowalo albo
+          stracil kontakt z baza. Zajrzyj do <span className="mono">logow</span> albo zrestartuj
+          go przyciskiem nizej.
         </div>
       )}
 
@@ -168,9 +176,20 @@ export function LiveStatus({ initial }: { initial: Payload }) {
       )}
 
       <div className={`card card--status card--tone-${tone}`}>
+        {/*
+          Wiek ostatniego meldunku zamiast samej godziny: "znak zycia 8 s temu"
+          odpowiada na pytanie, ktore zadaje sie patrzac na nieruchomy ekran -
+          czy to jeszcze pracuje, czy juz stoi.
+        */}
         <div className="card-head">
           <h2>Stan aplikacji</h2>
-          <p>{status ? `odswiezono ${formatDateTime(status.updatedAt)}` : 'brak danych'}</p>
+          <p>
+            {!status
+              ? 'brak danych'
+              : status.alive
+                ? `pracuje, znak zycia ${ago(status.updatedAt)}`
+                : `ostatni znak zycia ${formatDateTime(status.updatedAt)}`}
+          </p>
         </div>
 
         <div className="status-line">

@@ -54,10 +54,18 @@ export interface Recorder {
   logEvent(level: 'info' | 'warn' | 'error', kind: string, message: string): Promise<void>;
   readControl(): Promise<ControlState>;
   close(): Promise<void>;
+
+  /**
+   * Czy baza jest w tej chwili uznana za niedostepna.
+   * Orkiestrator dopisuje to do stanu, zeby cisza w panelu miala wytlumaczenie.
+   */
+  readonly offline: boolean;
 }
 
 /** Wersja bez bazy, wszystko jest no-opem, sterowanie zawsze "run". */
 export class NullRecorder implements Recorder {
+  readonly offline = false;
+
   async startSession(): Promise<number | null> {
     return null;
   }
@@ -75,37 +83,139 @@ export class NullRecorder implements Recorder {
   async close(): Promise<void> {}
 }
 
+/** Po ilu nieudanych zapytaniach z rzedu przestajemy probowac. */
+const OUTAGE_AFTER_FAILURES = 2;
+
+/** Jak dlugo trwa jedno okno milczenia, zanim sprobujemy bazy ponownie. */
+const OUTAGE_WINDOW_MS = 60_000;
+
+/** Jak czesto przypominac w logu, ze awaria bazy nadal trwa. */
+const OUTAGE_NOTICE_MS = 5 * 60_000;
+
 export class DbRecorder implements Recorder {
+  /** Do kiedy pomijamy zapytania, bo baza i tak nie odpowiada. */
+  private outageUntil = 0;
+
+  /** Nieudane zapytania z rzedu, podstawa decyzji o otwarciu bezpiecznika. */
+  private failuresInRow = 0;
+
+  /** Od kiedy trwa biezaca awaria; 0 znaczy, ze zadnej nie ma. */
+  private outageSince = 0;
+
+  /** Kiedy ostatnio powiedzielismy w logu, ze awaria trwa. */
+  private lastNoticeAt = 0;
+
   constructor(
     private readonly env: Env,
     private readonly log: Logger,
     private readonly notifier: Notifier = new NullNotifier(),
   ) {}
 
-  /** Wspolny wrapper: loguje blad i zwraca fallback zamiast rzucac. */
-  private async safe<T>(operation: string, task: () => Promise<T>, fallback: T): Promise<T> {
-    try {
-      return await task();
-    } catch (err) {
-      this.log.warn(`Baza danych: ${operation} nie powiodlo sie`, err);
+  get offline(): boolean {
+    return this.outageSince > 0;
+  }
 
-      // Odtwarzanie leci dalej, ale panel od tej chwili pokazuje nieprawde:
-      // status stoi w miejscu, a historia sesji nie przyrasta. To warto
-      // zobaczyc na Discordzie, a nie odkryc po tygodniu w pustych statystykach.
-      this.notifier.notify({
-        level: 'warn',
-        kind: 'db_error',
-        title: 'Baza danych nie odpowiada',
-        message:
-          `Operacja "${operation}" nie powiodla sie. Odtwarzanie dziala dalej, ale panel ` +
-          'i statystyki nie dostaja nowych danych.',
-        fields: {
-          Baza: `${this.env.DB_USER}@${this.env.DB_HOST}:${this.env.DB_PORT}/${this.env.DB_NAME}`,
-          Blad: err instanceof Error ? err.message.slice(0, 900) : String(err).slice(0, 900),
-        },
-      });
+  /** Skad ta baza, jednym napisem - do logu i do powiadomienia. */
+  private get address(): string {
+    return `${this.env.DB_USER}@${this.env.DB_HOST}:${this.env.DB_PORT}/${this.env.DB_NAME}`;
+  }
+
+  /**
+   * Wspolny wrapper: loguje blad i zwraca fallback zamiast rzucac.
+   *
+   * Dochodzi do tego bezpiecznik. Nieosiagalna baza kosztuje pelny limit
+   * polaczenia PRZY KAZDYM zapytaniu, a zapytan jest kilkanascie na obieg
+   * petli - bez tego worker zamieral na cale minuty i wygladal na powieszony.
+   * Po dwoch nieudanych probach z rzedu przestajemy pukac na minute, oddajac
+   * wartosci zastepcze od razu. Odtwarzanie w tym czasie idzie normalnie,
+   * traci wylacznie panel i historia.
+   */
+  private async safe<T>(operation: string, task: () => Promise<T>, fallback: T): Promise<T> {
+    if (Date.now() < this.outageUntil) {
+      this.noticeOutage();
       return fallback;
     }
+
+    try {
+      const result = await task();
+      this.recover();
+      return result;
+    } catch (err) {
+      this.registerFailure(operation, err);
+      return fallback;
+    }
+  }
+
+  /** Baza odpowiedziala. Jesli wracamy z awarii, mowimy o tym glosno. */
+  private recover(): void {
+    this.failuresInRow = 0;
+    this.outageUntil = 0;
+
+    if (this.outageSince === 0) return;
+
+    const downtime = Math.round((Date.now() - this.outageSince) / 1000);
+    this.outageSince = 0;
+    this.lastNoticeAt = 0;
+    this.log.info(`Baza danych znowu odpowiada (przerwa trwala ${downtime} s)`);
+    this.notifier.notify({
+      level: 'warn',
+      kind: 'db_recovered',
+      title: 'Baza danych znowu odpowiada',
+      message: `Panel i statystyki dostaja komplet danych. Przerwa trwala ${downtime} s.`,
+      fields: { Baza: this.address },
+    });
+  }
+
+  /** Nieudane zapytanie: liczymy je i po serii otwieramy bezpiecznik. */
+  private registerFailure(operation: string, err: unknown): void {
+    this.failuresInRow += 1;
+    const detail = err instanceof Error ? err.message : String(err);
+
+    if (this.failuresInRow < OUTAGE_AFTER_FAILURES) {
+      this.log.warn(`Baza danych: ${operation} nie powiodlo sie`, err);
+      return;
+    }
+
+    const first = this.outageSince === 0;
+    if (first) this.outageSince = Date.now();
+    this.outageUntil = Date.now() + OUTAGE_WINDOW_MS;
+
+    if (!first) {
+      this.noticeOutage();
+      return;
+    }
+
+    this.lastNoticeAt = Date.now();
+    this.log.warn(
+      `Baza danych nie odpowiada (${this.address}), przy operacji "${operation}": ${detail}. ` +
+        `Odtwarzanie idzie dalej, zapytania wstrzymane na ${OUTAGE_WINDOW_MS / 1000} s.`,
+    );
+
+    // Odtwarzanie leci dalej, ale panel od tej chwili pokazuje nieprawde:
+    // status stoi w miejscu, a historia sesji nie przyrasta. To warto
+    // zobaczyc na Discordzie, a nie odkryc po tygodniu w pustych statystykach.
+    this.notifier.notify({
+      level: 'warn',
+      kind: 'db_error',
+      title: 'Baza danych nie odpowiada',
+      message:
+        `Operacja "${operation}" nie powiodla sie. Odtwarzanie dziala dalej, ale panel ` +
+        'i statystyki nie dostaja nowych danych.',
+      fields: { Baza: this.address, Blad: detail.slice(0, 900) },
+    });
+  }
+
+  /** Przypomnienie w logu, ze awaria trwa - rzadkie, zeby nie zasypac pliku. */
+  private noticeOutage(): void {
+    const now = Date.now();
+    if (now - this.lastNoticeAt < OUTAGE_NOTICE_MS) return;
+
+    this.lastNoticeAt = now;
+    const minutes = Math.round((now - this.outageSince) / 60_000);
+    this.log.warn(
+      `Baza danych milczy od ${minutes} min (${this.address}). Program gra dalej, ` +
+        'panel i statystyki czekaja na jej powrot.',
+    );
   }
 
   async startSession(input: {

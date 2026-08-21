@@ -11,6 +11,7 @@ import type { Page } from 'playwright-core';
 import type { Env } from '../config/env.js';
 import type { NowPlaying, Playlist } from '../types.js';
 import type { Logger } from '../util/logger.js';
+import { withProgress } from '../util/progress.js';
 import { randomFloat } from '../util/random.js';
 import { sleep } from '../util/time.js';
 import {
@@ -46,9 +47,26 @@ export class SpotifyPlayer {
     private readonly log: Logger,
   ) {}
 
-  /** Otwiera strone playlisty i czeka na gotowosc akcji. */
+  /**
+   * Otwiera strone playlisty i czeka na gotowosc akcji.
+   *
+   * Najdluzsza pojedyncza operacja w calym programie: przy nieudanym renderze
+   * to dwa razy po 25 s czekania na przycisk plus przeladowanie strony. Stad
+   * meldunki o postepie - bez nich log milczal przez minute i wygladalo to
+   * jak zawieszenie na starcie sesji.
+   */
   async openPlaylist(playlist: Playlist): Promise<void> {
     this.log.info(`Otwieram playliste: ${playlist.name}`);
+    await withProgress(
+      this.log,
+      `Otwieranie playlisty "${playlist.name}"`,
+      () => this.loadPlaylistPage(playlist),
+      { tickMs: 10_000, warnAfterMs: 35_000 },
+    );
+  }
+
+  /** Wlasciwe wejscie na strone playlisty, z jednym przeladowaniem w zapasie. */
+  private async loadPlaylistPage(playlist: Playlist): Promise<void> {
     await this.page.goto(playlist.url, { waitUntil: 'domcontentloaded' });
     await dismissOverlays(this.page);
 
@@ -173,6 +191,14 @@ export class SpotifyPlayer {
 
   /** Startuje odtwarzanie playlisty. Zwraca true, gdy muzyka faktycznie ruszyla. */
   async startPlayback(): Promise<boolean> {
+    return withProgress(this.log, 'Rozruch odtwarzania', () => this.pressPlayUntilSound(), {
+      tickMs: 12_000,
+      warnAfterMs: 40_000,
+    });
+  }
+
+  /** Trzy podejscia do przycisku play, kazde z wlasnym planem awaryjnym. */
+  private async pressPlayUntilSound(): Promise<boolean> {
     if (!(await clickFirst(this.page, SELECTORS.playlistPlay, 15_000))) {
       this.log.warn('Przycisk odtwarzania playlisty niedostepny');
       return false;
@@ -190,12 +216,16 @@ export class SpotifyPlayer {
       await dismissOverlays(this.page);
 
       if (attempt === 0) {
-        this.log.warn('Odtwarzanie nie ruszylo, probuje przyciskiem na pasku sterowania');
+        this.log.warn(
+          'Odtwarzanie nie ruszylo (proba 1 z 3), probuje przyciskiem na pasku sterowania',
+        );
         await clickFirst(this.page, SELECTORS.playPause, 8_000);
       } else {
         // ostatnia deska ratunku: spacja to natywny skrot play/pause web playera,
         // dziala nawet gdy przycisk jest zaslonisty albo selektor sie nie zgadza
-        this.log.warn('Nadal cisza, probuje skrotu klawiszowego (spacja)');
+        this.log.warn(
+          `Nadal cisza (proba ${attempt + 1} z 3), probuje skrotu klawiszowego (spacja)`,
+        );
         await this.page.keyboard.press('Space').catch(() => undefined);
       }
     }
@@ -382,6 +412,14 @@ export class SpotifyPlayer {
    * zamiast grac u siebie. Zwraca true, gdy celem jest juz nasza przegladarka.
    */
   async connectToWebPlayer(): Promise<boolean> {
+    return withProgress(this.log, 'Przejmowanie odtwarzania na web player', () => this.takeOver(), {
+      tickMs: 8_000,
+      warnAfterMs: 25_000,
+    });
+  }
+
+  /** Wlasciwe przelaczenie celu Spotify Connect na nasza karte. */
+  private async takeOver(): Promise<boolean> {
     const device = await this.targetDeviceName();
     if (!device) return true; // juz gramy u siebie
 

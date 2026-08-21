@@ -314,8 +314,8 @@ Playlisty w panelu). Dwie playlisty o `chance: 30` i `chance: 10` dadzą
 
 ## Godziny pracy
 
-Domyślnie program pracuje całą dobę poza ciszą nocną. Jeśli chcesz odwrotnie —
-żeby grał **tylko** w wybranym oknie, np. codziennie w nocy — włącz godziny pracy:
+Domyślnie program pracuje całą dobę poza ciszą nocną. Jeśli chcesz odwrotnie -
+żeby grał **tylko** w wybranym oknie, np. codziennie w nocy - włącz godziny pracy:
 
 ```env
 ACTIVE_HOURS_ENABLED=true
@@ -332,14 +332,14 @@ Co warto wiedzieć:
 - **Godziny pracy wyłączają ciszę nocną.** Oba ustawienia opisują tę samą dobę
   z dwóch stron, więc obowiązuje dokładnie jedno. Przy `ACTIVE_HOURS_ENABLED=true`
   wpisy `QUIET_HOURS_*` są ignorowane, a `npm run check` wypisze to wprost.
-- **Okno może przechodzić przez północ**, np. `22:00` – `06:00` działa poprawnie.
+- **Okno może przechodzić przez północ**, np. `22:00` - `06:00` działa poprawnie.
 - **Sesja nigdy nie przekroczy końca okna.** Jeśli o 7:40 zostało 20 minut,
   program zagra co najwyżej 20 minut, a nie zaplanowane 90.
 - **Ostatnie minuty okna są pomijane.** Poniżej 5 minut budżetu nowa sesja się
-  nie zaczyna — tak krótkie odtworzenia i tak nie liczą się w statystykach Spotify.
+  nie zaczyna - tak krótkie odtworzenia i tak nie liczą się w statystykach Spotify.
 - **`ACTIVE_HOURS_JITTER_MINUTES` przesuwa granice**, codziennie o inną wartość,
   utrwaloną w `data/state.json`. Restart w środku nocy nie losuje ich po raz drugi.
-  `0` znaczy „start i koniec co do minuty” — regularniej, ale bardziej maszynowo.
+  `0` znaczy „start i koniec co do minuty” - regularniej, ale bardziej maszynowo.
 - **`DAILY_MAX_LISTEN_MINUTES` nadal obowiązuje.** Przy 8-godzinnym oknie limit
   600 minut nigdy nie zadziała, bo górną granicę wyznacza samo okno. `npm run check`
   ostrzega o takim ustawieniu.
@@ -353,7 +353,7 @@ a stan **Poza godzinami pracy** wraz z czasem do startu pojawia się w karcie
 ## Powiadomienia na Discorda
 
 Program pracuje bez nadzoru, więc awarie widać dopiero wtedy, gdy ktoś zajrzy
-do logu. Webhook odwraca tę kolejność — to program zgłasza się sam.
+do logu. Webhook odwraca tę kolejność - to program zgłasza się sam.
 
 ### Konfiguracja
 
@@ -378,7 +378,7 @@ WEBHOOK_PING_LEVEL=warn
 npm run webhook:test
 ```
 
-Wiadomość próbna przychodzi natychmiast. Jeśli nie — w terminalu zobaczysz kod
+Wiadomość próbna przychodzi natychmiast. Jeśli nie - w terminalu zobaczysz kod
 odpowiedzi HTTP (np. `401` przy złym adresie webhooka).
 
 ### Co przychodzi
@@ -399,12 +399,12 @@ odpowiedzi HTTP (np. `401` przy złym adresie webhooka).
 | `quiet_hours`, `outside_hours`, `daily_limit`, `device_conflict` | info | Zwykły rytm pracy |
 
 Przy domyślnym `WEBHOOK_MIN_LEVEL=warn` przychodzą tylko rzeczy wymagające uwagi.
-`info` włącza też codzienny rytm (cisza nocna, limit dobowy) — bywa gadatliwe.
+`info` włącza też codzienny rytm (cisza nocna, limit dobowy) - bywa gadatliwe.
 
 ### Ochrona przed zalewem wiadomości
 
 Ten sam rodzaj zdarzenia jest wysyłany najwyżej raz na `WEBHOOK_COOLDOWN_MINUTES`
-(domyślnie 10 min). Awaria powtarzająca się w pętli nie zasypie kanału — kolejna
+(domyślnie 10 min). Awaria powtarzająca się w pętli nie zasypie kanału - kolejna
 wiadomość dopisze tylko, ile zgłoszeń pominięto w międzyczasie. Wysyłka idzie
 w tle i nigdy nie wstrzymuje odtwarzania: nieudany webhook kończy się wpisem
 w logu, nie przerwaniem sesji.
@@ -412,7 +412,7 @@ w logu, nie przerwaniem sesji.
 ### Inny odbiorca niż Discord
 
 `WEBHOOK_FORMAT=json` wysyła na podany adres surowy obiekt
-(`level`, `kind`, `title`, `message`, `fields`, `timestamp`) — do własnego bota,
+(`level`, `kind`, `title`, `message`, `fields`, `timestamp`) - do własnego bota,
 n8n albo czegokolwiek, co przyjmuje POST z JSON-em.
 
 ---

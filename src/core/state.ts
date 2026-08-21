@@ -141,6 +141,28 @@ export class StateStore {
     this.persist();
   }
 
+  /**
+   * Cofa rejestracje sesji, ktora skonczyla sie, zanim cokolwiek zagrala.
+   *
+   * Sesja przerwana w pierwszej minucie przez przejecie konta nie jest
+   * sluchaniem i nie ma prawa liczyc sie do rytmu doby. Bez tego cofniecia
+   * kilka takich konfliktow pod rzad dobijalo licznik do LONG_BREAK_EVERY_SESSIONS
+   * i program szedl na przerwe dluga (nawet trzygodzinna) za sesje, ktora
+   * nie zagrala ani jednego utworu.
+   *
+   * Playlista wypada tez z blokady powtorzen - skoro jej nie uslyszelismy,
+   * nie ma powodu odkladac jej na pozniej.
+   */
+  rollbackSession(playlistId: string): void {
+    this.state.sessionsToday = Math.max(0, this.state.sessionsToday - 1);
+    this.state.sessionsTotal = Math.max(0, this.state.sessionsTotal - 1);
+
+    if (this.state.recentPlaylistIds[0] === playlistId) {
+      this.state.recentPlaylistIds = this.state.recentPlaylistIds.slice(1);
+    }
+    this.persist();
+  }
+
   /** Zapisuje wylosowane na dzis granice godzin ciszy. */
   setQuietWindow(startMinute: number, endMinute: number): void {
     this.state.quietStartMinute = startMinute;

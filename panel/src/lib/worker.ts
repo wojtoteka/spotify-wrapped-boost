@@ -11,11 +11,14 @@
  * Zrodlem prawdy o tym, czy worker dziala, jest ten sam plik blokady
  * (data/worker.lock), ktorego worker uzywa do pilnowania pojedynczej
  * instancji. Dzieki temu panel i worker nigdy nie maja dwoch roznych zdan
- * na temat tego, czy proces zyje.
+ * na temat tego, czy proces zyje - lacznie z regula swiezosci: zywy worker
+ * odswieza blokade co pol minuty, wiec plik nietkniety od kilku minut
+ * pochodzi po martwym procesie, nawet jesli system zdazyl oddac jego numer
+ * czemus innemu.
  */
 import 'server-only';
 import { spawn } from 'node:child_process';
-import { existsSync, openSync, readFileSync } from 'node:fs';
+import { existsSync, openSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { panelEnv } from './env';
@@ -44,6 +47,12 @@ export interface WorkerProcess {
   built: boolean;
 }
 
+/**
+ * Po jakim czasie bez odswiezenia blokada jest uznana za osierocona.
+ * Odpowiednik LOCK_STALE_MS z src/util/lock.ts; worker odswieza plik co 30 s.
+ */
+const LOCK_STALE_MS = 150_000;
+
 /** Czy proces o danym PID nadal zyje. Ta sama logika co w util/lock.ts. */
 function isProcessAlive(pid: number): boolean {
   try {
@@ -58,7 +67,16 @@ function isProcessAlive(pid: number): boolean {
 /** PID z pliku blokady albo null, gdy blokady nie ma lub jest nieczytelna. */
 function lockedPid(): number | null {
   try {
-    const pid = Number.parseInt(readFileSync(lockFile, 'utf8').trim(), 10);
+    const raw = readFileSync(lockFile, 'utf8');
+
+    // Blokada z metadanymi umie sie odswiezac, wiec jej data modyfikacji jest
+    // wiarygodna. Stara blokada (sam PID) takiej gwarancji nie daje, tam
+    // zostajemy przy samym numerze procesu.
+    if (raw.includes('"startedAt"') && Date.now() - statSync(lockFile).mtimeMs > LOCK_STALE_MS) {
+      return null;
+    }
+
+    const pid = Number.parseInt(raw.trim(), 10);
     return Number.isInteger(pid) && pid > 0 ? pid : null;
   } catch {
     return null;

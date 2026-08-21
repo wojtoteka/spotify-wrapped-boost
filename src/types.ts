@@ -76,6 +76,14 @@ export interface NowPlaying {
 /** Faza, w ktorej znajduje sie worker, pokazywana w panelu. */
 export type WorkerState =
   | 'starting'
+  /**
+   * Wszystko miedzy decyzja "gramy" a pierwsza nuta: start przegladarki,
+   * logowanie, otwieranie playlisty, rozruch odtwarzania. Bez wlasnej fazy
+   * panel zostawal w tym czasie przy opisie POPRZEDNIEJ fazy z wygaslym
+   * odliczaniem, czyli pokazywal "Przerwa, lada moment" przez cala minute
+   * poprawnej pracy - i wygladalo to na zawieszenie.
+   */
+  | 'preparing'
   | 'playing'
   | 'break'
   | 'quiet_hours'

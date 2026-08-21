@@ -12,6 +12,12 @@
  *
  * Bledy nie koncza procesu: kazdy obieg jest osobno chroniony, a po serii
  * niepowodzen orkiestrator przeladowuje przegladarke od zera.
+ *
+ * Drugi, rownolegly watek tego pliku to WIDOCZNOSC. Program z natury spedza
+ * wiekszosc doby na czekaniu, a czekanie w ciszy jest nieodroznialne od
+ * zawieszenia. Dlatego kazda dluga faza melduje postep w logu, a niezalezny
+ * od niej heartbeat odswieza slad w bazie, zeby panel nigdy nie wmawial
+ * awarii procesowi, ktory po prostu ma teraz nic nie robic.
  */
 import type { Env } from '../config/env.js';
 import type {
@@ -24,8 +30,17 @@ import type {
 import type { Logger } from '../util/logger.js';
 import type { Notifier } from '../util/notifier.js';
 import type { Recorder } from '../db/repository.js';
+import { ProgressTicker, withProgress } from '../util/progress.js';
 import { chance, randomInt } from '../util/random.js';
-import { MINUTE, SECOND, formatDuration, nextMidnight, sleep, sleepUntil } from '../util/time.js';
+import {
+  HOUR,
+  MINUTE,
+  SECOND,
+  formatDuration,
+  nextMidnight,
+  sleep,
+  withTimeout,
+} from '../util/time.js';
 import { checkWidevine, launchBrowser, type BrowserSession } from './browser.js';
 import { ensureLoggedIn } from './auth.js';
 import type { HealthMonitor, HealthReport } from './health.js';
@@ -70,10 +85,65 @@ function emptyCounters(): SessionCounters {
   return { playedSeconds: 0, skips: 0, seeks: 0, microPauses: 0, recoveries: 0 };
 }
 
+/**
+ * Jak czesto worker odswieza swoj slad w bazie, niezaleznie od tego, co robi.
+ *
+ * Panel uznaje workera za zywego, gdy wpis jest mlodszy niz piec minut.
+ * Wczesniej status szedl do bazy WYLACZNIE przy zmianie fazy, wiec kazda
+ * przerwa, cisza nocna czy ustepowanie urzadzeniu po pieciu minutach
+ * zapalalo w panelu komunikat o braku kontaktu - przy programie pracujacym
+ * dokladnie tak, jak zaplanowano.
+ */
+const HEARTBEAT_MS = 20 * SECOND;
+
+/** Co ile mowic w logu, ze trwajaca sesja ma sie dobrze. */
+const SESSION_PULSE_MS = 5 * MINUTE;
+
+/** Jak czesto powtarzac w logu, ze pauza z panelu nadal obowiazuje. */
+const PAUSE_NOTICE_MS = 5 * MINUTE;
+
+/** Ile czasu dajemy przegladarce na zapis sesji i zamkniecie sie. */
+const BROWSER_TEARDOWN_MS = 30 * SECOND;
+
+/** Ile czekamy po zmianie celu Connect, zanim uznamy ja za prawdziwa. */
+const HANDOVER_CONFIRM_MS = 4 * SECOND;
+
+/**
+ * Odstep miedzy meldunkami w trakcie dlugiego czekania.
+ * Krotka przerwa zasluguje na czestszy sygnal niz cisza nocna - inaczej albo
+ * program milczy pol godziny, albo zasypuje log przez cala noc.
+ */
+function waitReportInterval(totalMs: number): number {
+  if (totalMs <= 30 * MINUTE) return 5 * MINUTE;
+  if (totalMs <= 3 * HOUR) return 15 * MINUTE;
+  return 30 * MINUTE;
+}
+
+/** Czym skonczyla sie sesja i co z tego wynika dla kolejnego obiegu. */
+interface SessionOutcome {
+  /** Powod zakonczenia, trafia takze do historii w bazie. */
+  reason: string;
+  /** Urzadzenie, ktore przejelo konto, gdy powodem byl konflikt. */
+  foreignDevice: string | null;
+  /** Ile sekund faktycznie zagralo, do decyzji o cofnieciu rejestracji. */
+  playedSeconds: number;
+  /** Czy sesja zdazyla trafic do licznika doby. */
+  registered: boolean;
+}
+
 export class Orchestrator {
   private browser: BrowserSession | null = null;
   private player: SpotifyPlayer | null = null;
   private consecutiveFailures = 0;
+
+  /** Zegar heartbeatu; null, gdy jeszcze nie ruszyl albo juz stanal. */
+  private heartbeat: NodeJS.Timeout | null = null;
+
+  /** Blokada przed nachodzeniem na siebie dwoch zapisow heartbeatu. */
+  private beating = false;
+
+  /** Ostatnio pokazana pauza z panelu, zeby nie powtarzac jej co kwadrans. */
+  private pauseNotice = { signature: '', at: 0 };
 
   /** Wynik testu Widevine dla biezacej przegladarki; null = jeszcze nie sprawdzono. */
   private drmAvailable: boolean | null = null;
@@ -141,18 +211,72 @@ export class Orchestrator {
     await this.publish({ state, detail, phaseEndsAt });
   }
 
+  /**
+   * Puls dla panelu, niezalezny od tego, co robi glowna petla.
+   *
+   * Timer chodzi obok przeplywu sterowania, wiec odswieza wpis takze wtedy,
+   * gdy program czeka na Playwrighta albo spi przez pol nocy. To jedyny
+   * sposob, zeby "nie zapisal stanu od 20 minut" znaczylo naprawde awarie.
+   */
+  private startHeartbeat(): void {
+    if (this.heartbeat) return;
+
+    this.heartbeat = setInterval(() => void this.beat(), HEARTBEAT_MS);
+    this.heartbeat.unref?.();
+  }
+
+  private stopHeartbeat(): void {
+    if (!this.heartbeat) return;
+    clearInterval(this.heartbeat);
+    this.heartbeat = null;
+  }
+
+  /** Pojedyncze uderzenie pulsu, bez prawa do przewrocenia odtwarzania. */
+  private async beat(): Promise<void> {
+    if (this.beating || this.signal.aborted) return;
+
+    this.beating = true;
+    try {
+      await this.publish({});
+    } catch {
+      // heartbeat jest wygoda panelu, nie warunkiem grania
+    } finally {
+      this.beating = false;
+    }
+  }
+
   // -------------------------------------------------------------- przegladarka
 
-  /** Zapewnia dzialajaca, zalogowana przegladarke. */
+  /**
+   * Zapewnia dzialajaca, zalogowana przegladarke.
+   *
+   * Dwa osobne meldunki postepu, bo to dwie zupelnie rozne skale czasu:
+   * start Chrome to sekundy, a logowanie potrafi czekac kwadrans na kod
+   * z e-maila wpisany przez czlowieka.
+   */
   private async ensureBrowser(): Promise<SpotifyPlayer> {
     if (this.player && this.browser) return this.player;
 
-    this.browser = await launchBrowser(this.env, this.log.child('browser'));
-    await ensureLoggedIn(this.browser.page, this.env, this.log.child('auth'), this.signal, this.notifier);
-    await this.browser.saveAuthState();
+    const browser = await withProgress(
+      this.log,
+      'Start przegladarki',
+      () => launchBrowser(this.env, this.log.child('browser')),
+      { tickMs: 15 * SECOND, warnAfterMs: 60 * SECOND },
+    );
+    this.browser = browser;
+
+    await withProgress(
+      this.log,
+      'Sprawdzanie sesji Spotify',
+      () =>
+        ensureLoggedIn(browser.page, this.env, this.log.child('auth'), this.signal, this.notifier),
+      { tickMs: MINUTE, warnAfterMs: 2 * MINUTE },
+    );
+
+    await browser.saveAuthState();
     await this.verifyDrm();
 
-    this.player = new SpotifyPlayer(this.browser.page, this.env, this.log.child('player'));
+    this.player = new SpotifyPlayer(browser.page, this.env, this.log.child('player'));
     return this.player;
   }
 
@@ -261,25 +385,41 @@ export class Orchestrator {
     });
   }
 
-  /** Zamyka przegladarke, zeby nastepny obieg wystartowal od czystego stanu. */
+  /**
+   * Zamyka przegladarke, zeby nastepny obieg wystartowal od czystego stanu.
+   *
+   * Obie operacje maja twardy limit czasu. Zaklinowany renderer Chrome potrafi
+   * zawiesic `storageState()` albo `close()` na zawsze, a to jedyne miejsce
+   * w calym programie, w ktorym "wyglada na zawieszone" bywalo faktycznym
+   * zawieszeniem: bez logu, bez heartbeatu i bez wyjscia.
+   */
   private async teardownBrowser(): Promise<void> {
+    const browser = this.browser;
+
+    // referencje zwalniamy od razu: nawet jesli zamykanie sie zaklinuje,
+    // kolejny obieg ma zbudowac przegladarke od nowa, a nie czekac na trupa
+    this.browser = null;
+    this.player = null;
+    this.drmAvailable = null;
+    if (!browser) return;
+
     // sesja musi trafic na dysk PRZED zamknieciem: ciasteczka logowania Spotify
     // sa sesyjne, wiec zamkniety Chrome zabiera je ze soba i kolejny start
     // znowu prosilby o kod z e-maila
     try {
-      await this.browser?.saveAuthState();
-    } catch {
-      // brak zapisu to najwyzej ponowne logowanie, nie powod do przerwania
+      await withTimeout(browser.saveAuthState(), BROWSER_TEARDOWN_MS, 'Zapis sesji przegladarki');
+    } catch (err) {
+      this.log.warn('Nie zapisalem sesji przegladarki, kolejny start moze poprosic o kod', err);
     }
 
     try {
-      await this.browser?.close();
-    } catch {
-      // zamkniecie juz zamknietej przegladarki jest nieszkodliwe
+      await withTimeout(browser.close(), BROWSER_TEARDOWN_MS, 'Zamkniecie przegladarki');
+    } catch (err) {
+      this.log.warn(
+        'Przegladarka nie zamknela sie w wyznaczonym czasie, zostawiam ja systemowi',
+        err,
+      );
     }
-    this.browser = null;
-    this.player = null;
-    this.drmAvailable = null;
   }
 
   // ------------------------------------------------------------------ bramki
@@ -302,25 +442,31 @@ export class Orchestrator {
    * czeka nawet dwie minuty, mimo ze CONTROL_POLL_SECONDS obiecuje kilkanascie.
    * Dlatego spimy kawalkami i miedzy nimi zagladamy do tabeli control.
    *
-   * Zwraca faktycznie przespany czas, bo z niego liczone sa minuty sesji.
+   * Zwraca SAM przespany czas, bez czasu spedzonego na odpytywaniu bazy.
+   * To rozroznienie ma znaczenie: gdy baza nie odpowiada, kazde zapytanie
+   * kosztuje sekundy, a zegar scienny liczylby je jako sluchanie. Program
+   * dopisywalby sobie wtedy minuty, ktorych Spotify nigdy nie widzialo,
+   * i szybciej dobijal do limitu dobowego.
    */
   private async waitInSession(
     totalMs: number,
   ): Promise<{ elapsedMs: number; pauseRequested: boolean }> {
-    const startedAt = Date.now();
-    const deadline = startedAt + totalMs;
+    const deadline = Date.now() + totalMs;
     const pollMs = this.env.CONTROL_POLL_SECONDS * SECOND;
+    let sleptMs = 0;
 
     while (Date.now() < deadline && !this.signal.aborted) {
+      const before = Date.now();
       await sleep(Math.min(pollMs, deadline - Date.now()), this.signal);
+      sleptMs += Date.now() - before;
       if (this.signal.aborted) break;
 
       if (await this.pauseRequested()) {
-        return { elapsedMs: Date.now() - startedAt, pauseRequested: true };
+        return { elapsedMs: sleptMs, pauseRequested: true };
       }
     }
 
-    return { elapsedMs: Date.now() - startedAt, pauseRequested: false };
+    return { elapsedMs: sleptMs, pauseRequested: false };
   }
 
   /**
@@ -339,7 +485,11 @@ export class Orchestrator {
         (control.reason ? `, ${control.reason}` : '')
       : `Wstrzymane z panelu bezterminowo` + (control.reason ? `, ${control.reason}` : '');
 
-    this.log.info(detail);
+    // Bramka odpytuje sterowanie co CONTROL_POLL_SECONDS, wiec doslowne
+    // logowanie dawalo cztery identyczne linie na minute, czyli okolo dwustu
+    // na godzine pauzy. Powtarzamy sie dopiero wtedy, gdy zmieni sie tresc
+    // polecenia albo minie kwadrans - reszte i tak widac w panelu.
+    this.noticePause(detail, `${until?.getTime() ?? 'bezterminowo'}|${control.reason}`);
     await this.player?.pause();
     await this.setPhase('paused_manual', detail, until);
 
@@ -349,6 +499,17 @@ export class Orchestrator {
     const waitMs = until ? Math.min(until.getTime() - Date.now(), pollMs) : pollMs;
     await sleep(Math.max(1_000, waitMs), this.signal);
     return true;
+  }
+
+  /** Mowi o pauzie raz, a potem juz tylko wtedy, gdy jest o czym mowic. */
+  private noticePause(detail: string, signature: string): void {
+    const now = Date.now();
+    const changed = signature !== this.pauseNotice.signature;
+
+    if (!changed && now - this.pauseNotice.at < PAUSE_NOTICE_MS) return;
+
+    this.pauseNotice = { signature, at: now };
+    this.log.info(changed ? detail : `${detail} (nadal obowiazuje)`);
   }
 
   /** Godziny ciszy. Zwraca true, gdy program ma spac. */
@@ -375,7 +536,7 @@ export class Orchestrator {
     });
 
     // budzimy sie tez na czas, gdyby panel chcial wczesniej wznowic
-    await this.sleepInterruptible(wakeAt - Date.now());
+    await this.sleepInterruptible(wakeAt - Date.now(), 'Cisza nocna');
     return true;
   }
 
@@ -409,7 +570,7 @@ export class Orchestrator {
       fields: { Okno: describeWindow(window) },
     });
 
-    await this.sleepInterruptible(wakeAt - Date.now());
+    await this.sleepInterruptible(wakeAt - Date.now(), 'Poza godzinami pracy');
     return true;
   }
 
@@ -439,7 +600,7 @@ export class Orchestrator {
       },
     });
 
-    await this.sleepInterruptible(resetAt - Date.now());
+    await this.sleepInterruptible(resetAt - Date.now(), 'Limit dobowy wyczerpany');
     return true;
   }
 
@@ -458,11 +619,38 @@ export class Orchestrator {
       return false;
     }
 
+    await this.yieldToDevice(device, 'Konto gra na innym urzadzeniu');
+    return true;
+  }
+
+  /**
+   * Jedyna sciezka ustepowania miejsca, wspolna dla bramki przed sesja
+   * i dla przejecia konta w jej trakcie.
+   *
+   * Wczesniej byly dwie i mowily co innego. Bramka uczciwie zapowiadala
+   * powrot za YIELD_RECHECK_MINUTES, a konflikt w trakcie sesji spadal do
+   * zwyklej przerwy miedzysesyjnej: 7-40 minut bez podanej przyczyny, czyli
+   * slynne "program po zmianie urzadzenia chce robic pol godziny przerwy".
+   * Co czwarty taki konflikt trafial dodatkowo na przerwe dluga i zabieral
+   * nawet trzy godziny.
+   */
+  private async yieldToDevice(device: string, cause: string): Promise<void> {
     const recheckMs = this.env.YIELD_RECHECK_MINUTES * MINUTE;
-    const detail = `Konto gra na innym urzadzeniu (${device}), ustepuje, sprawdzam ponownie za ${this.env.YIELD_RECHECK_MINUTES} min`;
+    const detail =
+      `${cause} (${device}), ustepuje mu miejsca i sprawdzam ponownie za ` +
+      `${this.env.YIELD_RECHECK_MINUTES} min`;
 
     this.log.warn(detail);
-    await this.setPhase('yielding_device', detail, new Date(Date.now() + recheckMs));
+
+    // tytul z przerwanej sesji zostawiony w panelu wygladalby tak, jakby
+    // program dalej cos gral, a wlasnie oddal sprzet komus innemu
+    await this.publish({
+      state: 'yielding_device',
+      detail,
+      phaseEndsAt: new Date(Date.now() + recheckMs),
+      trackTitle: '',
+      trackArtist: '',
+    });
     await this.recorder.logEvent('warn', 'device_conflict', detail);
     this.notifier.notify({
       level: 'info',
@@ -472,39 +660,111 @@ export class Orchestrator {
       fields: { Urzadzenie: device },
     });
 
-    await this.sleepInterruptible(recheckMs);
-    return true;
+    await this.sleepInterruptible(recheckMs, `Ustepowanie urzadzeniu "${device}"`);
   }
 
   /**
-   * Dlugie czekanie pociete na kawalki, z zerkaniem na polecenia z panelu.
-   * Bez tego wznowienie z panelu w trakcie ciszy nocnej dzialaloby dopiero rano.
+   * Dlugie czekanie pociete na kawalki, z zerkaniem na polecenia z panelu
+   * i z meldunkiem o postepie.
+   *
+   * Trzy rzeczy dzieja sie tu naraz:
+   *   * pauza z panelu przerywa czekanie, wiec przycisk dziala takze w srodku
+   *     dwugodzinnej przerwy, a nie dopiero po niej (panel obiecuje reakcje
+   *     "w ciagu kilkunastu sekund" i teraz jest to prawda w kazdej fazie),
+   *   * wznowienie przerywa czekanie tak jak wczesniej,
+   *   * co kilka minut idzie linia do logu i odswiezony opis do panelu, zeby
+   *     bylo widac, ze to zaplanowane czekanie, a nie zawieszony proces.
    */
-  private async sleepInterruptible(totalMs: number): Promise<void> {
+  private async sleepInterruptible(totalMs: number, label: string): Promise<void> {
     const deadline = Date.now() + Math.max(0, totalMs);
     const pollMs = this.env.CONTROL_POLL_SECONDS * SECOND;
+    const ticker = new ProgressTicker(waitReportInterval(totalMs));
+    const wasPaused = this.snapshot.state === 'paused_manual';
 
     while (Date.now() < deadline && !this.signal.aborted) {
       await sleep(Math.min(pollMs, deadline - Date.now()), this.signal);
+      if (this.signal.aborted) return;
+
+      const control = await this.recorder.readControl();
 
       // panel moze zazadac natychmiastowego wznowienia, wtedy przerywamy sen
-      const control = await this.recorder.readControl();
-      if (control.mode === 'run' && this.snapshot.state === 'paused_manual') return;
+      if (control.mode === 'run' && wasPaused) return;
+
+      // ...albo pauzy, ktora ma pierwszenstwo przed kazdym harmonogramem
+      const pauseActive =
+        control.mode === 'pause' &&
+        (control.pausedUntil === null || control.pausedUntil.getTime() > Date.now());
+
+      if (!wasPaused && pauseActive) {
+        this.log.info(`${label}: przerwane pauza z panelu`);
+        return;
+      }
+
+      if (ticker.due()) {
+        const left = Math.max(0, deadline - Date.now());
+        this.log.info(`${label}: zostalo ${formatDuration(left)}, program pracuje`);
+        await this.publish({ detail: `${label}, koniec za ${formatDuration(left)}` });
+      }
     }
   }
 
   // ------------------------------------------------------------------- sesja
 
   /**
+   * Co zrobic, gdy w trakcie sesji cel Spotify Connect przestal wskazywac
+   * nasza karte. Zwraca nazwe urzadzenia, ktoremu trzeba ustapic, albo null,
+   * gdy sesja moze grac dalej.
+   *
+   * Wczesniej wystarczylo samo przesuniecie celu, zeby zabic sesje. To za
+   * malo na taki wyrok z dwoch powodow. Po pierwsze baner "Playing on ..."
+   * potrafi mrugnac przy synchronizacji Connect, na przyklad gdy aplikacja
+   * na telefonie tylko sie budzi. Po drugie CEL to nie to samo co GRANIE:
+   * otwarta i zapauzowana aplikacja desktopowa bywa celem, choc nie leci
+   * na niej ani jedna nuta, a wtedy nie ma komu ustepowac.
+   *
+   * Stad trzy kroki: potwierdzenie po chwili, sprawdzenie czy tam faktycznie
+   * gra muzyka, a gdy nie gra - spokojny powrot sterowania do siebie, dokladnie
+   * tak, jak przed startem sesji. Zasada "nigdy nie odbieramy grajacego
+   * sprzetu" zostaje nienaruszona.
+   */
+  private async resolveDeviceHandover(player: SpotifyPlayer): Promise<string | null> {
+    const device = await player.targetDeviceName();
+    if (!device) return null;
+
+    await sleep(HANDOVER_CONFIRM_MS, this.signal);
+    if (this.signal.aborted) return null;
+
+    const still = await player.targetDeviceName();
+    if (!still) {
+      this.log.debug(`Baner urzadzenia "${device}" zniknal sam, gram dalej`);
+      return null;
+    }
+
+    // gra tam muzyka, czyli ktos swiadomie przejal sprzet
+    if (await player.isPlaying(2_500)) return still;
+
+    this.log.warn(
+      `Odtwarzanie celuje w "${still}", ale nic tam nie gra, probuje odzyskac sterowanie`,
+    );
+
+    if (await player.connectToWebPlayer()) {
+      this.log.info('Sterowanie wrocilo do web playera, sesja leci dalej');
+      return null;
+    }
+
+    return still;
+  }
+
+  /**
    * Rozpoczyna odtwarzanie playlisty i pilnuje go przez zadany czas.
-   * Zwraca powod zakonczenia sesji, bo od niego zalezy, co robi petla dalej.
+   * Zwraca opis zakonczenia sesji, bo od niego zalezy, co robi petla dalej.
    */
   private async runSession(
     player: SpotifyPlayer,
     playlist: Playlist,
     persona: DevicePersona,
     minutes: number,
-  ): Promise<string> {
+  ): Promise<SessionOutcome> {
     const counters = emptyCounters();
     const endsAt = Date.now() + minutes * MINUTE;
 
@@ -517,13 +777,19 @@ export class Orchestrator {
       // najczesciej: wlasciciel konta wlaczyl muzyke, gdy ladowala sie strona
       // playlisty. Odpuszczamy cala sesje - zaden wpis w historii nie powstaje,
       // a po przerwie bramka sprawdzi sytuacje od nowa
+      const device = (await player.targetDeviceName()) ?? 'inne urzadzenie';
       this.log.warn('Odpuszczam sesje, odtwarzanie nalezy teraz do innego urzadzenia');
       await this.recorder.logEvent(
         'warn',
         'device_conflict',
         'Sesja pominieta, odtwarzania nie udalo sie przeniesc na web player',
       );
-      return 'device_conflict';
+      return {
+        reason: 'device_conflict',
+        foreignDevice: device,
+        playedSeconds: 0,
+        registered: false,
+      };
     }
 
     if (!(await player.startPlayback())) {
@@ -575,6 +841,12 @@ export class Orchestrator {
     let trackSeconds = 0;
     let endReason = 'completed';
     let failedResumes = 0;
+    let takenOverBy: string | null = null;
+
+    // Sesja potrafi trwac dwie godziny, a przez caly ten czas log nie mial
+    // powodu odezwac sie ani razu. Puls zamienia te cisze w regularny dowod
+    // zycia, z minutami, tytulem i czasem do konca.
+    const pulse = new ProgressTicker(SESSION_PULSE_MS);
 
     while (Date.now() < endsAt && !this.signal.aborted) {
       // panel ma prawo przerwac sesje w dowolnym momencie
@@ -597,14 +869,11 @@ export class Orchestrator {
       // wlaczy muzyke na telefonie czy w aplikacji, web player staje sie tylko
       // pilotem: licznik pozycji dalej rosnie, wiec bez tego sprawdzenia program
       // dopisywalby sobie cudze sluchanie.
-      //
-      // W trakcie sesji wystarczy samo PRZESUNIECIE celu. Sesje zaczelismy grajac
-      // u siebie, wiec jesli cel juz nam nie wskazuje, ktos swiadomie przejal
-      // sprzet - i nie czekamy, az zdazy wystartowac utwor.
-      const foreign = await player.targetDeviceName();
+      const foreign = await this.resolveDeviceHandover(player);
       if (foreign) {
         this.log.warn(`Ustepuje, konto zostalo przejete przez "${foreign}"`);
         endReason = 'device_conflict';
+        takenOverBy = foreign;
         break;
       }
 
@@ -677,7 +946,10 @@ export class Orchestrator {
           this.env.MICRO_PAUSE_MIN_SECONDS,
           this.env.MICRO_PAUSE_MAX_SECONDS,
         );
-        this.log.debug(`Krotka przerwa: ${pauseSeconds} s`);
+        // Do 210 sekund ciszy w srodku sesji. Jako `debug` bylo to niewidoczne
+        // przy LOG_LEVEL=info, wiec log potrafil zamilknac na kilka minut
+        // dokladnie wtedy, gdy wszystko dzialo sie zgodnie z planem.
+        this.log.info(`Krotka przerwa: ${pauseSeconds} s, potem gram dalej`);
         counters.microPauses += 1;
 
         await player.pause();
@@ -695,6 +967,15 @@ export class Orchestrator {
       // pokazuje dzieki temu prawdziwe "dzisiaj", a ubity proces nie zabiera
       // ze soba calego dorobku dwugodzinnej sesji
       await this.recorder.updateSession(sessionId, counters);
+
+      if (pulse.due()) {
+        this.log.info(
+          `Sesja "${playlist.name}": ${Math.round(counters.playedSeconds / 60)}/${minutes} min, ` +
+            `${lastTrack ? `gra "${lastTrack.title}"` : 'bez informacji o utworze'}, ` +
+            `koniec za ${formatDuration(Math.max(0, endsAt - Date.now()))}` +
+            (this.recorder.offline ? ' (baza nie odpowiada, panel stoi w miejscu)' : ''),
+        );
+      }
     }
 
     // ostatni utwor tez zasluguje na wpis w historii
@@ -710,7 +991,12 @@ export class Orchestrator {
         `${counters.skips} pominiec, ${counters.seeks} przewiniec, ${counters.microPauses} przerw`,
     );
 
-    return endReason;
+    return {
+      reason: endReason,
+      foreignDevice: takenOverBy,
+      playedSeconds: counters.playedSeconds,
+      registered: true,
+    };
   }
 
   /** Przerwa miedzy sesjami. */
@@ -729,7 +1015,7 @@ export class Orchestrator {
     // przy dlugiej przerwie nie ma sensu trzymac otwartej przegladarki
     if (plan.isLong) await this.teardownBrowser();
 
-    await this.sleepInterruptible(endsAt - Date.now());
+    await this.sleepInterruptible(endsAt - Date.now(), label);
   }
 
   // -------------------------------------------------------------- petla glowna
@@ -748,6 +1034,11 @@ export class Orchestrator {
     }
     if (await this.handleDailyLimit()) return;
 
+    // Od tej chwili do pierwszej nuty potrafi minac ponad minuta: start Chrome,
+    // sprawdzenie sesji, otwarcie playlisty, rozruch DRM. Bez wlasnej fazy panel
+    // pokazywal w tym czasie opis POPRZEDNIEJ przerwy z odliczaniem, ktore dawno
+    // doszlo do zera - czyli nieruchomy licznik, nie do odroznienia od zwiechy.
+    await this.setPhase('preparing', 'Przygotowanie: przegladarka i sesja Spotify');
     const player = await this.ensureBrowser();
 
     if (await this.handleForeignDevice(player)) return;
@@ -771,18 +1062,39 @@ export class Orchestrator {
     if (minutes === 0) {
       // resztka budzetu jest za krotka na sensowna sesje. Bez tej pauzy petla
       // krecilaby sie na pusto az do najblizszej bramki (konca okna albo polnocy)
+      const detail = 'Resztka budzetu za krotka na sesje, czekam minute';
+      this.log.info(detail);
+      await this.setPhase('break', detail, new Date(Date.now() + MINUTE));
       await sleep(MINUTE, this.signal);
       return;
     }
 
-    const endReason = await this.runSession(player, playlist, persona, minutes);
+    await this.setPhase('preparing', `Przygotowanie: otwieram playliste "${playlist.name}"`);
+    const outcome = await this.runSession(player, playlist, persona, minutes);
 
     // Po pauzie z panelu dluga przerwa byla by nie na miejscu: program
-    // wygladalby na spiacego z wlasnej woli, a wznowienie z panelu nie mialoby
-    // czego przerwac (sleepInterruptible budzi sie tylko ze stanu
-    // paused_manual). Wracamy wiec na poczatek obiegu, gdzie handleManualPause
-    // pokaze wstrzymanie i zareaguje na wznowienie w ciagu CONTROL_POLL_SECONDS.
-    if (endReason === 'paused_manual') return;
+    // wygladalby na spiacego z wlasnej woli. Wracamy wiec na poczatek obiegu,
+    // gdzie handleManualPause pokaze wstrzymanie i zareaguje na wznowienie
+    // w ciagu CONTROL_POLL_SECONDS.
+    if (outcome.reason === 'paused_manual') return;
+
+    if (outcome.reason === 'device_conflict') {
+      // Sesja urwana w pierwszej minucie nie jest sluchaniem i nie ma prawa
+      // przesuwac rytmu doby. Bez tego cofniecia kilka konfliktow pod rzad
+      // dobijalo licznik do LONG_BREAK_EVERY_SESSIONS i program szedl na
+      // przerwe dluga - do trzech godzin za sesje, ktora nie zagrala nic.
+      if (outcome.registered && outcome.playedSeconds < 60) {
+        this.state.rollbackSession(playlist.id);
+        this.log.info('Sesja nie zdazyla nic zagrac, nie liczy sie do rytmu doby');
+      }
+
+      // ustepujemy miejsca zamiast udawac zwykla przerwe miedzysesyjna
+      await this.yieldToDevice(
+        outcome.foreignDevice ?? 'inne urzadzenie',
+        'Konto przejal inny sprzet',
+      );
+      return;
+    }
 
     await this.takeBreak();
   }
@@ -803,6 +1115,10 @@ export class Orchestrator {
     }
 
     await this.setPhase('starting', 'Uruchamianie');
+
+    // od tej chwili panel ma staly dowod zycia, niezaleznie od tego,
+    // jak dluga faza wlasnie sie zaczyna
+    this.startHeartbeat();
     await this.recorder.logEvent('info', 'worker_start', `Worker wystartowal (PID ${process.pid})`);
 
     // Poprzedni proces mogl zostac ubity w trakcie sesji. Taki wiersz zostaje
@@ -894,7 +1210,7 @@ export class Orchestrator {
             `Seria bledow, kolejna proba za ${cooldown} min`,
             new Date(Date.now() + cooldown * MINUTE),
           );
-          await sleep(cooldown * MINUTE, this.signal);
+          await this.sleepInterruptible(cooldown * MINUTE, 'Przerwa po serii bledow');
           this.consecutiveFailures = 0;
         } else {
           // krotka, rosnaca zwloka przy pojedynczych potknieciach
@@ -909,6 +1225,7 @@ export class Orchestrator {
   /** Uporzadkowane zamkniecie: pauza, zamkniecie przegladarki, wpis w bazie. */
   async shutdown(): Promise<void> {
     this.log.info('Zatrzymywanie orkiestratora');
+    this.stopHeartbeat();
     try {
       await this.player?.pause();
     } catch {

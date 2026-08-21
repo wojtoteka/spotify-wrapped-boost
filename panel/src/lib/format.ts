@@ -88,9 +88,21 @@ export function countdown(target: Date | string | null): string {
   return `za ${minutesToHuman(diffMs / 60000)}`;
 }
 
+/** "12 s temu" / "4 min temu", wiek ostatniego znaku zycia workera. */
+export function ago(value: Date | string | null): string {
+  if (!value) return '-';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '-';
+
+  const seconds = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
+  if (seconds < 90) return `${seconds} s temu`;
+  return `${minutesToHuman(seconds / 60)} temu`;
+}
+
 /** Nazwy faz workera po polsku. */
 export const STATE_LABELS: Record<string, string> = {
   starting: 'Uruchamianie',
+  preparing: 'Przygotowanie',
   playing: 'Odtwarza',
   break: 'Przerwa',
   quiet_hours: 'Cisza nocna',
@@ -126,6 +138,7 @@ export const HEALTH_TONE: Record<string, 'good' | 'idle' | 'warn' | 'bad'> = {
 /** Kolor kropki przy statusie, klasa CSS, nie inline style. */
 export const STATE_TONE: Record<string, 'good' | 'idle' | 'warn' | 'bad'> = {
   starting: 'idle',
+  preparing: 'idle',
   playing: 'good',
   break: 'idle',
   quiet_hours: 'idle',

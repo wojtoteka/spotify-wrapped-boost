@@ -115,3 +115,39 @@ export function nextMidnight(from: Date = new Date()): number {
   midnight.setHours(24, 0, 0, 0);
   return midnight.getTime();
 }
+
+export class TimeoutError extends Error {}
+
+/**
+ * Nakladka czasowa na obietnice, ktorej nie da sie przerwac.
+ *
+ * Potrzebna tam, gdzie czekamy na cudzy kod bez wlasnego limitu - przede
+ * wszystkim na Playwrighta przy zamykaniu przegladarki. Zaklinowany renderer
+ * Chrome potrafi zawiesic `context.close()` na zawsze, a wtedy caly worker
+ * stoi bez jednej linii w logu, czyli dokladnie w stanie, ktory z zewnatrz
+ * wyglada na awarie.
+ *
+ * Przegrana obietnica leci dalej wlasnym torem (nie mamy jak jej anulowac),
+ * wiec dostaje pusty `catch` - bez niego jej pozniejszy blad wywrocilby proces
+ * przez `unhandledRejection`.
+ */
+export async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+
+  const guard = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new TimeoutError(`${label}: przekroczono ${Math.round(ms / 1000)} s`)),
+      ms,
+    );
+    timer.unref?.();
+  });
+
+  try {
+    return await Promise.race([promise, guard]);
+  } catch (err) {
+    if (err instanceof TimeoutError) void promise.catch(() => undefined);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
