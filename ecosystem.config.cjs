@@ -1,5 +1,5 @@
 /**
- * Konfiguracja PM2 — trzy procesy trzymane przy zyciu na VPS.
+ * Konfiguracja PM2, trzy procesy trzymane przy zyciu na VPS.
  *
  *   swa-xvfb   wirtualny ekran :99
  *   swa-worker wlasciwy program (odtwarzanie)
@@ -49,7 +49,7 @@ const apps = [
     name: 'swa-worker',
     script: path.join(root, 'dist', 'index.js'),
     cwd: root,
-    // jedna instancja i ani jednej wiecej — dwie kopie grajace na jednym koncie
+    // jedna instancja i ani jednej wiecej, dwie kopie grajace na jednym koncie
     // to najprostszy sposob na sciagniecie na siebie uwagi Spotify
     instances: 1,
     exec_mode: 'fork',

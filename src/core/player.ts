@@ -78,7 +78,7 @@ export class SpotifyPlayer {
     const second = await this.playbackPositionSeconds();
     if (second === null) return false;
 
-    // rowna pozycja = pauza; rozna (takze mniejsza — przy zmianie utworu) = gra
+    // rowna pozycja = pauza; rozna (takze mniejsza, przy zmianie utworu) = gra
     return second !== first;
   }
 
@@ -95,7 +95,7 @@ export class SpotifyPlayer {
     if (await this.isPlaying()) return true;
 
     // jedna proba ratunkowa dolnym przyciskiem play/pause
-    this.log.warn('Odtwarzanie nie ruszylo — probuje przyciskiem na pasku sterowania');
+    this.log.warn('Odtwarzanie nie ruszylo, probuje przyciskiem na pasku sterowania');
     await clickFirst(this.page, SELECTORS.playPause, 8_000);
     await sleep(5_000);
 
@@ -110,7 +110,7 @@ export class SpotifyPlayer {
     return this.isPlaying(2_500);
   }
 
-  /** Zatrzymuje odtwarzanie. Bledy sa tylko logowane — pauza nie jest krytyczna. */
+  /** Zatrzymuje odtwarzanie. Bledy sa tylko logowane, pauza nie jest krytyczna. */
   async pause(): Promise<void> {
     try {
       if (!(await this.isPlaying(2_000))) return;
@@ -171,7 +171,7 @@ export class SpotifyPlayer {
 
   /**
    * Ustawia glosnosc klikajac w suwak.
-   * Czysta kosmetyka — dzwiek i tak jest wyciszony flaga przegladarki —
+   * Czysta kosmetyka, dzwiek i tak jest wyciszony flaga przegladarki -
    * ale realny uzytkownik nie ma glosnosci na 100% przez cala dobe.
    */
   async setVolume(level: number): Promise<void> {
@@ -192,7 +192,7 @@ export class SpotifyPlayer {
 
   /**
    * Przewija w obrebie utworu klikajac w pasek postepu.
-   * Czlowiek robi to regularnie — wraca do refrenu, przeskakuje intro.
+   * Czlowiek robi to regularnie, wraca do refrenu, przeskakuje intro.
    * Celujemy w przedzial 5-70% utworu, zeby przewijanie nie konczylo
    * przypadkiem piosenki tuz po jej rozpoczeciu.
    */
@@ -218,12 +218,12 @@ export class SpotifyPlayer {
   /**
    * Wykrywa, czy konto gra na innym urzadzeniu.
    * Zwraca nazwe sprzetu albo null. Uzywane do ustepowania miejsca
-   * wlascicielowi konta — program nigdy nie przejmuje odtwarzania sila.
+   * wlascicielowi konta, program nigdy nie przejmuje odtwarzania sila.
    */
   async detectForeignDevice(): Promise<string | null> {
     const banner = await readText(this.page, SELECTORS.connectBar, 1_500);
     if (banner) {
-      // baner ma postac "Playing on <urzadzenie>" — wyciagamy sama nazwe
+      // baner ma postac "Playing on <urzadzenie>", wyciagamy sama nazwe
       const match = /(?:playing on|odtwarzanie na)\s+(.+)/i.exec(banner);
       return (match?.[1] ?? banner).trim().slice(0, 120);
     }
@@ -233,7 +233,7 @@ export class SpotifyPlayer {
 
     try {
       const label = (await picker.getAttribute('aria-label', { timeout: 2_000})) ?? '';
-      // gdy gra u nas, etykieta zacheca do polaczenia; gdy gdzie indziej — nazywa sprzet
+      // gdy gra u nas, etykieta zacheca do polaczenia; gdy gdzie indziej, nazywa sprzet
       const match = /(?:current device|urzadzenie):?\s*(.+)/i.exec(label);
       if (match?.[1]) {
         const device = match[1].trim();

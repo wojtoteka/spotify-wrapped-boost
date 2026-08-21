@@ -57,7 +57,10 @@ export default async function StatsPage({
   return (
     <>
       <div className="card-head">
-        <h1>Statystyki</h1>
+        <div>
+          <p className="eyebrow">historia odtwarzania</p>
+          <h1>Statystyki</h1>
+        </div>
         <nav className="button-row">
           {RANGES.map((range) => (
             <Link
@@ -65,11 +68,6 @@ export default async function StatsPage({
               href={`/statystyki?zakres=${range.key}`}
               className="button"
               aria-current={range.key === selected.key ? 'page' : undefined}
-              style={
-                range.key === selected.key
-                  ? { borderColor: 'var(--accent)', color: 'var(--accent)' }
-                  : undefined
-              }
             >
               {range.label}
             </Link>
@@ -77,7 +75,7 @@ export default async function StatsPage({
         </nav>
       </div>
 
-      <div className="grid grid-4" style={{ marginBottom: 'var(--space-4)' }}>
+      <div className="rail">
         <div className="tile">
           <div className="tile-label">Lacznie przesluchane</div>
           <div className="tile-value">{minutesToHours(totals.minutesAllTime)} h</div>
@@ -92,7 +90,7 @@ export default async function StatsPage({
             srednio{' '}
             {totals.sessionsAllTime > 0
               ? minutesToHuman(totals.minutesAllTime / totals.sessionsAllTime)
-              : '—'}{' '}
+              : '-'}{' '}
             na sesje
           </div>
         </div>

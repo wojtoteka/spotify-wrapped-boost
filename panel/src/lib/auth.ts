@@ -1,8 +1,8 @@
 /**
- * Logowanie do panelu — Auth.js (next-auth v5).
+ * Logowanie do panelu, Auth.js (next-auth v5).
  *
  * Konta trzymamy w tabeli `panel_users`, hasla jako skroty bcrypt. Sesja jest
- * w JWT, wiec nie potrzeba adaptera bazy ani osobnych tabel sesji — panel ma
+ * w JWT, wiec nie potrzeba adaptera bazy ani osobnych tabel sesji, panel ma
  * jednego, moze dwoch uzytkownikow, a nie tysiace.
  *
  * Prosta zapora: piec nieudanych prob z jednego adresu e-mail blokuje
@@ -113,5 +113,5 @@ export const authConfig: NextAuthConfig = {
 
 export const { handlers, auth, signIn, signOut } = NextAuth(authConfig);
 
-/** Adres, pod ktorym panel jest wystawiony — do komunikatow w interfejsie. */
+/** Adres, pod ktorym panel jest wystawiony, do komunikatow w interfejsie. */
 export const panelAddress = `http://${panelEnv.host}:${panelEnv.port}`;

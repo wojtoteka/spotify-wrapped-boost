@@ -1,7 +1,7 @@
 /**
  * Konfiguracja panelu czytana z GLOWNEGO pliku .env projektu.
  *
- * Panel i worker maja miec jedno zrodlo prawdy — port, dane bazy i sekret
+ * Panel i worker maja miec jedno zrodlo prawdy, port, dane bazy i sekret
  * sesji siedza w .env w katalogu nadrzednym. Dzieki temu nie da sie
  * doprowadzic do sytuacji, w ktorej panel puka do innej bazy niz worker.
  *
@@ -45,7 +45,7 @@ export const panelEnv = {
     database: text('DB_NAME', 'spotify_wrapped_auto'),
   },
 
-  /** Sciezki wspoldzielone z workerem — panel czyta i edytuje te same pliki. */
+  /** Sciezki wspoldzielone z workerem, panel czyta i edytuje te same pliki. */
   musicFile: resolve(process.cwd(), '..', text('MUSIC_FILE', './music.json').replace(/^\.\//, '')),
   logFile: resolve(process.cwd(), '..', text('LOG_FILE', './logs/app.log').replace(/^\.\//, '')),
   dataDir: resolve(process.cwd(), '..', text('DATA_DIR', './data').replace(/^\.\//, '')),
@@ -62,7 +62,7 @@ export function requireAuthSecret(): string {
   const secret = text('AUTH_SECRET', '');
   if (!secret) {
     throw new Error(
-      'Brak AUTH_SECRET w .env — panel nie ma czym podpisac sesji logowania.\n' +
+      'Brak AUTH_SECRET w .env, panel nie ma czym podpisac sesji logowania.\n' +
         'Wygeneruj sekret:  openssl rand -base64 32',
     );
   }

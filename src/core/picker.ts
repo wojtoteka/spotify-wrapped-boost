@@ -2,7 +2,7 @@
  * Losowanie playlisty z uwzglednieniem wag i blokady powtorzen.
  *
  * Zabezpieczenie przed powtorkami dziala na "oknie": przy NO_REPEAT_WINDOW=1
- * ta sama playlista nie zagra dwa razy pod rzad, przy 2 — nie wroci wczesniej
+ * ta sama playlista nie zagra dwa razy pod rzad, przy 2, nie wroci wczesniej
  * niz po dwoch innych. Okno jest automatycznie przycinane, gdyby bylo szersze
  * niz liczba dostepnych playlist (inaczej nie byloby czego losowac).
  */
@@ -49,10 +49,10 @@ export class PlaylistPicker {
     return pickWeighted(usable, (playlist) => playlist.weight);
   }
 
-  /** Podglad rozkladu prawdopodobienstwa — do logu startowego i komendy check. */
+  /** Podglad rozkladu prawdopodobienstwa, do logu startowego i komendy check. */
   describe(): string {
     return this.pool
-      .map((playlist) => `${playlist.name} — ${playlist.effectiveChance.toFixed(2)}%`)
+      .map((playlist) => `${playlist.name}, ${playlist.effectiveChance.toFixed(2)}%`)
       .join('\n  ');
   }
 }

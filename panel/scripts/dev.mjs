@@ -1,7 +1,7 @@
 /**
  * Uruchamia Next w trybie deweloperskim na porcie i adresie z GLOWNEGO .env.
  * Dzieki temu PANEL_PORT/PANEL_HOST sa jedynym miejscem, w ktorym ustawia sie
- * adres panelu — nie trzeba pamietac o drugim komplecie ustawien w panel/.
+ * adres panelu, nie trzeba pamietac o drugim komplecie ustawien w panel/.
  */
 import { spawn } from 'node:child_process';
 import { resolvePanelAddress } from './address.mjs';

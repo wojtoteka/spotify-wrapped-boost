@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
  * Logowanie do panelu.
  *
  * Formularz wysyla dane akcja serwerowa, wiec dziala takze przy wylaczonym
- * JavaScripcie. Komunikat o bledzie jest celowo jeden i ogolny — rozroznianie
+ * JavaScripcie. Komunikat o bledzie jest celowo jeden i ogolny, rozroznianie
  * "nie ma takiego konta" od "zle haslo" podpowiadaloby, ktore adresy istnieja.
  */
 export default async function SignInPage({
@@ -29,7 +29,7 @@ export default async function SignInPage({
         redirectTo: '/',
       });
     } catch (err) {
-      // Auth.js sygnalizuje udane przekierowanie wyjatkiem — ten musi przejsc dalej
+      // Auth.js sygnalizuje udane przekierowanie wyjatkiem, ten musi przejsc dalej
       if (err instanceof Error && err.message === 'NEXT_REDIRECT') throw err;
       if ((err as { digest?: string }).digest?.startsWith('NEXT_REDIRECT')) throw err;
       redirect('/signin?error=1');

@@ -3,7 +3,7 @@
  *
  * Spotify potrafi zmienic layout z dnia na dzien, dlatego kazdy element ma
  * liste kandydatow probowanych po kolei. Priorytet maja atrybuty `data-testid`,
- * bo sa niezalezne od jezyka interfejsu — teksty w `aria-label` roznia sie
+ * bo sa niezalezne od jezyka interfejsu, teksty w `aria-label` roznia sie
  * miedzy wersja polska a angielska.
  */
 
@@ -76,14 +76,14 @@ export const SELECTORS = {
     'input[inputmode="numeric"]',
   ],
 
-  /** Checkbox zapamietania sesji — przedluza jej zycie. */
+  /** Checkbox zapamietania sesji, przedluza jej zycie. */
   rememberMe: [
     'input#login-remember',
     'input[data-testid="login-remember-me"]',
     'input[name="remember"]',
   ],
 
-  /** Awatar uzytkownika — dowod, ze jestesmy zalogowani. */
+  /** Awatar uzytkownika, dowod, ze jestesmy zalogowani. */
   userWidget: [
     'button[data-testid="user-widget-link"]',
     '[data-testid="user-widget-link"]',
@@ -147,7 +147,7 @@ export const SELECTORS = {
   /** Suwak glosnosci. */
   volumeBar: ['[data-testid="volume-bar"]'],
 
-  /** Pasek postepu utworu — klikniecie w niego przewija w obrebie piosenki. */
+  /** Pasek postepu utworu, klikniecie w niego przewija w obrebie piosenki. */
   progressBar: [
     '[data-testid="playback-progressbar"] [data-testid="progress-bar"]',
     '[data-testid="playback-progressbar"]',
@@ -168,7 +168,7 @@ export const SELECTORS = {
     'div:has-text("Playing on")[class*="connect"]',
   ],
 
-  /** Przycisk wyboru urzadzenia — jego aria-label zdradza aktywny sprzet. */
+  /** Przycisk wyboru urzadzenia, jego aria-label zdradza aktywny sprzet. */
   devicePicker: [
     'button[data-testid="control-button-connect-device-picker"]',
     'button[data-testid="control-device-picker"]',

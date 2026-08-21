@@ -2,7 +2,7 @@
   "name": "spotify-wrapped-auto",
   "version": "1.0.0",
   "private": true,
-  "description": "Edukacyjny symulator odtwarzania playlist Spotify — praca 24/7 na VPS z realistycznymi przerwami",
+  "description": "Edukacyjny symulator odtwarzania playlist Spotify, praca 24/7 na VPS z realistycznymi przerwami",
   "type": "module",
   "engines": {
     "node": ">=20"

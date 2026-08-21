@@ -70,7 +70,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               {children}
 
               <footer className="foot">
-                <span>Projekt edukacyjny — automatyzacja odtwarzania lamie regulamin Spotify.</span>
+                <span>Projekt edukacyjny, automatyzacja odtwarzania lamie regulamin Spotify.</span>
                 <span>Panel nie jest przeznaczony do wystawiania w internecie bez ochrony.</span>
               </footer>
             </main>

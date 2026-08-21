@@ -1,7 +1,7 @@
 /**
  * Odczyt i zapis music.json z poziomu panelu.
  *
- * Panel edytuje ten sam plik, ktory czyta worker — worker sledzi jego czas
+ * Panel edytuje ten sam plik, ktory czyta worker, worker sledzi jego czas
  * modyfikacji i przeladowuje liste bez restartu. Zapis jest atomowy (plik
  * tymczasowy + zmiana nazwy), zeby worker nigdy nie trafil na polowe pliku.
  */
@@ -121,7 +121,7 @@ export function validatePlaylists(playlists: PlaylistInput[]): string[] {
 
 /**
  * Zapisuje plik.
- * Przed nadpisaniem odklada kopie music.json.bak — pomylka w panelu nie moze
+ * Przed nadpisaniem odklada kopie music.json.bak, pomylka w panelu nie moze
  * kosztowac calej listy playlist.
  */
 export async function writeMusicFile(playlists: PlaylistInput[]): Promise<void> {
@@ -130,7 +130,7 @@ export async function writeMusicFile(playlists: PlaylistInput[]): Promise<void> 
 
   const payload = {
     _opis:
-      'chance = procentowa szansa wylosowania playlisty. Wartosci nie musza sumowac sie do 100 — ' +
+      'chance = procentowa szansa wylosowania playlisty. Wartosci nie musza sumowac sie do 100, ' +
       'program je znormalizuje. enabled=false wylacza playliste bez kasowania wpisu. ' +
       'minMinutes/maxMinutes (opcjonalne) nadpisuja globalna dlugosc sesji dla tej playlisty.',
     playlists: playlists.map((playlist) => {

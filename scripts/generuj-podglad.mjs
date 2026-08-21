@@ -1,12 +1,12 @@
 /**
  * Generator statycznych podgladow panelu:
  *   podglad-login.html   ekran logowania
- *   podglad-panel.html   caly panel (cztery zakladki) na zmyslonych danych
+ *   podglad-panel.html   caly panel, cztery zakladki na zmyslonych danych
  *
- * Po co: zeby dalo sie zobaczyc, jak panel wyglada, bez stawiania bazy,
- * workera i Next.js. Arkusz stylow jest wklejany BEZ ZMIAN z globals.css,
- * a napisy sa przepisane z prawdziwych komponentow — dzieki temu podglad
- * nie rozjezdza sie z panelem.
+ * Po co: zeby zobaczyc, jak panel wyglada, bez stawiania bazy, workera
+ * i Next.js. Arkusz stylow jest wklejany BEZ ZMIAN z globals.css, a napisy
+ * przepisane z prawdziwych komponentow, wiec podglad nie rozjezdza sie
+ * z panelem.
  *
  * Uruchomienie:  npm run podglad
  */
@@ -27,29 +27,16 @@ function document(title, body, script = '') {
 <meta name="robots" content="noindex, nofollow">
 <title>${title}</title>
 <!--
-  PODGLAD STATYCZNY - ten plik nie laczy sie z niczym i niczego nie zapisuje.
+  PODGLAD STATYCZNY. Ten plik nie laczy sie z niczym i niczego nie zapisuje.
 
   Arkusz nizej jest wklejony bez zmian z panel/src/app/globals.css, a napisy
   pochodza z prawdziwych komponentow panelu. Dane sa zmyslone.
 
-  Wygenerowany przez scripts/generuj-podglad.mjs — po zmianach w stylach
+  Wygenerowany przez scripts/generuj-podglad.mjs. Po zmianach w stylach
   albo w komponentach uruchom:  npm run podglad
 -->
 <style>
-${css}
-/* --- dodatki wylacznie na potrzeby podgladu, w panelu ich nie ma --- */
-.preview-flag {
-  border: var(--hairline) solid var(--rule);
-  border-left: 3px solid var(--warn);
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: var(--space-2) var(--space-3);
-  font-size: 12px;
-  color: var(--text-muted);
-  margin: var(--space-3) 0 var(--space-4);
-}
-.view[hidden] { display: none; }
-</style>
+${css}</style>
 </head>
 <body>
 ${body}
@@ -67,11 +54,6 @@ const loginBody = `
     <h1>spotify-wrapped-auto</h1>
     <p>Panel sterowania. Zaloguj sie kontem zalozonym poleceniem npm run panel:user.</p>
 
-    <div class="preview-flag">
-      Podglad statyczny. Formularz nic nie wysyla &mdash; w panelu obsluguje go akcja
-      serwerowa, wiec dziala takze przy wylaczonym JavaScripcie.
-    </div>
-
     <form onsubmit="return false">
       <label for="email">Adres e-mail</label>
       <input id="email" type="email" autocomplete="username" value="ty@example.com">
@@ -82,20 +64,9 @@ const loginBody = `
       <button type="submit" class="primary">Zaloguj</button>
     </form>
 
-    <div class="note note-bad" style="margin-top:var(--space-5);margin-bottom:0">
-      Nieprawidlowy adres e-mail lub haslo.
-    </div>
-    <p class="faint" style="margin-top:var(--space-2);font-size:12px">
-      &uarr; tak wyglada komunikat bledu. Jest celowo jeden i ogolny: rozroznianie
-      &bdquo;nie ma takiego konta&rdquo; od &bdquo;zle haslo&rdquo; podpowiadaloby, ktore adresy istnieja.
-      Piec nieudanych prob blokuje adres na 15 minut.
+    <p class="faint" style="margin:22px 0 0;font-size:12px">
+      Podglad statyczny. Formularz nic nie wysyla.
     </p>
-
-    <div class="button-row" style="margin-top:var(--space-4)">
-      <button type="button" onclick="motyw('light')">Motyw jasny</button>
-      <button type="button" onclick="motyw('dark')">Motyw ciemny</button>
-      <button type="button" onclick="motyw('system')">Jak system</button>
-    </div>
   </div>
 </div>`;
 
@@ -195,7 +166,7 @@ const deviceRows = devices
   )
   .join('');
 
-/** Slupki dobowe — wysokosci dobrane recznie, zeby wykres wygladal zyciowo. */
+/** Slupki dobowe. Wysokosci dobrane recznie, zeby wykres wygladal zyciowo. */
 const dailyHeights = [
   62, 78, 41, 95, 88, 34, 71, 83, 59, 97, 44, 68, 90, 52, 76, 61, 29, 84, 93, 47,
   70, 86, 55, 38, 79, 64, 91, 73, 48, 82,
@@ -222,7 +193,7 @@ const editorRows = [
 ];
 
 const activeTotal = editorRows
-  .filter(([, , chance, enabled]) => enabled)
+  .filter(([, , , enabled]) => enabled)
   .reduce((sum, [, , chance]) => sum + chance, 0);
 
 const editorHtml = editorRows
@@ -235,8 +206,8 @@ const editorHtml = editorRows
               <td><input type="text" aria-label="Adres" class="mono" value="https://open.spotify.com/playlist/${id}"></td>
               <td class="num"><input type="number" aria-label="Szansa" min="0" max="100" value="${chance}"></td>
               <td class="num muted">${share}%</td>
-              <td class="num"><input type="number" aria-label="Minimalna dlugosc sesji" min="1" placeholder="&mdash;" value="${min}"></td>
-              <td class="num"><input type="number" aria-label="Maksymalna dlugosc sesji" min="1" placeholder="&mdash;" value="${max}"></td>
+              <td class="num"><input type="number" aria-label="Minimalna dlugosc sesji" min="1" placeholder="-" value="${min}"></td>
+              <td class="num"><input type="number" aria-label="Maksymalna dlugosc sesji" min="1" placeholder="-" value="${max}"></td>
               <td><button type="button" class="danger" aria-label="Usun wiersz">&times;</button></td>
             </tr>`;
   })
@@ -245,9 +216,9 @@ const editorHtml = editorRows
 /** Zdarzenia i linie logu. */
 const events = [
   ['21.08.2026, 14:12', 'info', 'worker_start', 'Worker wystartowal (PID 24188)'],
-  ['21.08.2026, 10:34', 'warn', 'device_conflict', 'Konto gra na innym urzadzeniu (iPhone Wojtka) — ustepuje, sprawdzam ponownie za 10 min'],
-  ['21.08.2026, 08:03', 'info', 'quiet_hours', 'Cisza nocna (01:52-07:44) — start za 6h 12m'],
-  ['20.08.2026, 23:47', 'info', 'daily_limit', 'Limit dobowy wyczerpany (600/600 min) — reset o polnocy'],
+  ['21.08.2026, 10:34', 'warn', 'device_conflict', 'Konto gra na innym urzadzeniu (iPhone Wojtka), ustepuje, sprawdzam ponownie za 10 min'],
+  ['21.08.2026, 08:03', 'info', 'quiet_hours', 'Cisza nocna (01:52-07:44), start za 6h 12m'],
+  ['20.08.2026, 23:47', 'info', 'daily_limit', 'Limit dobowy wyczerpany (600/600 min), reset o polnocy'],
   ['20.08.2026, 19:21', 'error', 'cycle_error', 'Trzy nieudane proby wznowienia odtwarzania z rzedu'],
 ];
 
@@ -270,10 +241,10 @@ const logLines = [
   ['2026-08-21 14:28:02', 'info', 'run', 'Przerwa: 24 min'],
   ['2026-08-21 14:27:58', 'info', 'run', 'Koniec sesji (completed): 47 min, 9 pominiec, 4 przewiniec, 1 przerw'],
   ['2026-08-21 14:12:31', 'debug', 'run', 'Krotka przerwa: 96 s'],
-  ['2026-08-21 13:58:14', 'warn', 'run', 'Odtwarzanie stanelo — probuje wznowic'],
-  ['2026-08-21 13:40:07', 'info', 'run:auth', 'Sesja z profilu przegladarki jest wazna — logowanie pominiete'],
+  ['2026-08-21 13:58:14', 'warn', 'run', 'Odtwarzanie stanelo, probuje wznowic'],
+  ['2026-08-21 13:40:07', 'info', 'run:auth', 'Sesja z profilu przegladarki jest wazna, logowanie pominiete'],
   ['2026-08-21 13:39:52', 'info', 'run:browser', 'Uruchamiam przegladarke (kanal: chrome, headless: false)'],
-  ['2026-08-21 10:34:19', 'warn', 'run', 'Konto gra na innym urzadzeniu (iPhone Wojtka) — ustepuje, sprawdzam ponownie za 10 min'],
+  ['2026-08-21 10:34:19', 'warn', 'run', 'Konto gra na innym urzadzeniu (iPhone Wojtka), ustepuje'],
   ['2026-08-21 08:03:44', 'info', 'app', 'Strefa czasowa: Europe/Warsaw | PID: 24188'],
 ];
 
@@ -314,27 +285,24 @@ const panelBody = `
 </header>
 
 <main class="shell">
-  <div class="preview-flag">
-    Podglad statyczny panelu. Nic sie nie odswieza, przyciski nic nie robia, dane sa
-    zmyslone. W dzialajacym panelu stan odswieza sie co 5 sekund, a polecenia pauzy
-    trafiaja do bazy, skad odbiera je worker.
-  </div>
-
   <!-- ============================================================ PULPIT -->
   <section class="view" id="widok-pulpit">
     <div class="card-head">
-      <h1>Pulpit</h1>
-      <p>cisza nocna wg .env: 01:30&ndash;08:20 &middot; dzis wylosowano 01:52&ndash;07:44</p>
+      <div>
+        <p class="eyebrow">na zywo</p>
+        <h1>Pulpit</h1>
+      </div>
+      <p>cisza nocna wg .env: 01:30-08:20 &middot; dzis wylosowano 01:52-07:44</p>
     </div>
 
-    <div class="card">
+    <div class="card card--status card--tone-good">
       <div class="card-head">
         <h2>Stan aplikacji</h2>
         <p>odswiezono 21.08.2026, 14:31</p>
       </div>
 
-      <div class="status-line"><span class="dot dot-good" aria-hidden></span>Odtwarza</div>
-      <div class="status-detail">Odtwarzanie &mdash; koniec sesji za 47m 12s</div>
+      <div class="status-line"><span class="dot dot-good" aria-hidden="true"></span>Odtwarza</div>
+      <div class="status-detail">Odtwarzanie, koniec sesji za 47m 12s</div>
       <div class="status-detail">Koniec biezacej fazy: 21.08.2026, 15:18 (za 47 min)</div>
 
       <div class="nowplaying">
@@ -342,8 +310,8 @@ const panelBody = `
         <div class="nowplaying-meta">Kwiat Jabloni &middot; Top 50 - Polska &middot; JBL Flip 6</div>
       </div>
 
-      <div style="margin-top:var(--space-4)">
-        <div class="tile-label">Dzisiaj: 5 h 12 min z 10 h (4 sesji)</div>
+      <div style="margin-top:16px">
+        <div class="status-detail" style="margin-top:0">Dzisiaj: 5 h 12 min z 10 h (4 sesji)</div>
         <div class="meter"><div class="meter-fill" style="width:52%"></div></div>
       </div>
     </div>
@@ -354,7 +322,7 @@ const panelBody = `
         <p>polecenie dociera do workera w ciagu kilkunastu sekund</p>
       </div>
 
-      <div class="field-row" style="margin-bottom:var(--space-3)">
+      <div class="field-row" style="margin-bottom:12px">
         <div class="field" style="flex:1 1 100%">
           <label for="pause-reason">Powod (nieobowiazkowy, zapisywany w historii)</label>
           <input id="pause-reason" type="text" placeholder="np. slucham sam na telefonie">
@@ -369,7 +337,7 @@ const panelBody = `
         <button type="button">Pauza do odwolania</button>
       </div>
 
-      <div class="field-row" style="margin-top:var(--space-3)">
+      <div class="field-row" style="margin-top:12px">
         <div class="field" style="max-width:160px">
           <label for="custom-minutes">Wlasny czas (minuty)</label>
           <input id="custom-minutes" type="number" min="1" max="10080" placeholder="np. 90">
@@ -377,13 +345,13 @@ const panelBody = `
         <button type="button">Wstrzymaj na podany czas</button>
       </div>
 
-      <div class="button-row" style="margin-top:var(--space-4)">
+      <div class="button-row" style="margin-top:16px">
         <button type="button" class="primary" disabled>Wznow teraz</button>
-        <span class="faint">Aplikacja pracuje &mdash; nie ma czego wznawiac.</span>
+        <span class="faint">Aplikacja pracuje, nie ma czego wznawiac.</span>
       </div>
     </div>
 
-    <div class="grid grid-4" style="margin-bottom:var(--space-4)">
+    <div class="rail">
       <div class="tile">
         <div class="tile-label">Dzisiaj</div>
         <div class="tile-value">5.2 h</div>
@@ -406,7 +374,7 @@ const panelBody = `
       </div>
     </div>
 
-    <div class="card">
+    <div class="card card--table">
       <div class="card-head">
         <h2>Ostatnie sesje</h2>
         <p><a href="#" data-widok="statystyki">pelne statystyki &rarr;</a></p>
@@ -435,7 +403,7 @@ const panelBody = `
       <div class="grid grid-4">
         <div class="tile">
           <div class="tile-label">Doba</div>
-          <div class="tile-value" style="font-size:16px">2026-08-21</div>
+          <div class="tile-value" style="font-size:17px">2026-08-21</div>
         </div>
         <div class="tile">
           <div class="tile-label">Sesje dzis</div>
@@ -444,7 +412,7 @@ const panelBody = `
         </div>
         <div class="tile">
           <div class="tile-label">Cisza dzis</div>
-          <div class="tile-value" style="font-size:16px">01:52&ndash;07:44</div>
+          <div class="tile-value" style="font-size:17px">01:52-07:44</div>
         </div>
         <div class="tile">
           <div class="tile-label">Ostatnio grane</div>
@@ -459,16 +427,19 @@ const panelBody = `
   <!-- ======================================================== STATYSTYKI -->
   <section class="view" id="widok-statystyki" hidden>
     <div class="card-head">
-      <h1>Statystyki</h1>
+      <div>
+        <p class="eyebrow">historia odtwarzania</p>
+        <h1>Statystyki</h1>
+      </div>
       <nav class="button-row">
         <a href="#" class="button">7 dni</a>
-        <a href="#" class="button" style="border-color:var(--accent);color:var(--accent)">30 dni</a>
+        <a href="#" class="button" aria-current="page">30 dni</a>
         <a href="#" class="button">90 dni</a>
         <a href="#" class="button">Cala historia</a>
       </nav>
     </div>
 
-    <div class="grid grid-4" style="margin-bottom:var(--space-4)">
+    <div class="rail">
       <div class="tile">
         <div class="tile-label">Lacznie przesluchane</div>
         <div class="tile-value">246.9 h</div>
@@ -503,7 +474,7 @@ const panelBody = `
     </div>
 
     <div class="grid grid-2">
-      <div class="card">
+      <div class="card card--table">
         <div class="card-head">
           <h2>Najczesciej odtwarzane utwory</h2>
           <p>30 dni</p>
@@ -520,7 +491,7 @@ const panelBody = `
       </div>
 
       <div>
-        <div class="card">
+        <div class="card card--table">
           <div class="card-head">
             <h2>Najczesciej grane playlisty</h2>
             <p>30 dni</p>
@@ -536,7 +507,7 @@ const panelBody = `
           </div>
         </div>
 
-        <div class="card">
+        <div class="card card--table">
           <div class="card-head">
             <h2>Urzadzenia</h2>
             <p>persony losowane przez workera</p>
@@ -558,18 +529,21 @@ const panelBody = `
   <!-- ========================================================== PLAYLISTY -->
   <section class="view" id="widok-playlisty" hidden>
     <div class="card-head">
-      <h1>Playlisty</h1>
+      <div>
+        <p class="eyebrow">co i jak czesto gra</p>
+        <h1>Playlisty</h1>
+      </div>
       <p class="mono">/opt/spotify-wrapped-auto/music.json</p>
     </div>
 
     <div class="card">
       <div class="card-head">
         <h2>Edycja listy</h2>
-        <p>szansa steruje tym, jak czesto playlista jest losowana; ta sama nie zagra dwa razy pod rzad</p>
+        <p>szansa steruje tym, jak czesto playlista jest losowana</p>
       </div>
 
       <div class="note note-warn">
-        Podane szanse sumuja sie do ${activeTotal}%, a nie do 100%. To nie jest blad &mdash; program
+        Podane szanse sumuja sie do ${activeTotal}%, a nie do 100%. To nie jest blad, program
         przelicza je proporcjonalnie. Kolumna &bdquo;realnie&rdquo; pokazuje faktyczny udzial.
       </div>
 
@@ -590,28 +564,31 @@ const panelBody = `
         </table>
       </div>
 
-      <div class="button-row" style="margin-top:var(--space-4)">
+      <div class="button-row" style="margin-top:16px">
         <button type="button">Dodaj playliste</button>
         <button type="button" class="primary">Zapisz music.json</button>
         <span class="faint">Puste pola minut oznaczaja dlugosc sesji z .env.</span>
       </div>
     </div>
 
-    <div class="note">
+    <p class="note">
       Zapis nadpisuje music.json i odklada kopie zapasowa jako music.json.bak. Worker sprawdza
-      czas modyfikacji pliku co 10 sekund i przeladowuje liste bez restartu &mdash; sesja grajaca
+      czas modyfikacji pliku co 10 sekund i przeladowuje liste bez restartu. Sesja grajaca
       w danym momencie dobiega konca na starych ustawieniach.
-    </div>
+    </p>
   </section>
 
   <!-- =============================================================== LOGI -->
   <section class="view" id="widok-logi" hidden>
     <div class="card-head">
-      <h1>Logi</h1>
+      <div>
+        <p class="eyebrow">dziennik pracy</p>
+        <h1>Logi</h1>
+      </div>
       <p class="mono">/opt/spotify-wrapped-auto/logs/app.log &middot; 4.18 MB</p>
     </div>
 
-    <div class="card">
+    <div class="card card--table">
       <div class="card-head">
         <h2>Zdarzenia z bazy</h2>
         <p>starty, przerwy, konflikty urzadzen i bledy</p>
@@ -625,11 +602,11 @@ const panelBody = `
       </div>
     </div>
 
-    <div class="card">
+    <div class="card card--table">
       <div class="card-head">
         <h2>Plik logu</h2>
         <nav class="button-row">
-          <a href="#" class="button" style="border-color:var(--accent);color:var(--accent)">wszystko</a>
+          <a href="#" class="button" aria-current="page">wszystko</a>
           <a href="#" class="button">info</a>
           <a href="#" class="button">warn</a>
           <a href="#" class="button">error</a>
@@ -641,27 +618,30 @@ const panelBody = `
       </div>
     </div>
 
-    <div class="note">
-      Pokazywanych jest do 400 ostatnich linii z konca pliku &mdash; plik logu nigdy nie jest
+    <p class="note">
+      Pokazywanych jest do 400 ostatnich linii z konca pliku. Plik logu nigdy nie jest
       wczytywany w calosci. Przy dlugiej pracy warto podpiac logrotate albo ustawic LOG_LEVEL=warn.
-    </div>
+    </p>
   </section>
 
   <footer class="foot">
-    <span>Projekt edukacyjny &mdash; automatyzacja odtwarzania lamie regulamin Spotify.</span>
-    <span>Panel nie jest przeznaczony do wystawiania w internecie bez ochrony.</span>
+    <span>Projekt edukacyjny. Automatyzacja odtwarzania lamie regulamin Spotify.</span>
+    <span>Podglad statyczny, dane sa zmyslone.</span>
   </footer>
 </main>`;
 
-const panelScript = `
+const themeScript = `
 <script>
   function motyw(wybor) {
     if (wybor === 'system') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = wybor;
   }
+</script>`;
 
+const panelScript = `${themeScript}
+<script>
   // Przelaczanie zakladek. W prawdziwym panelu to osobne adresy obslugiwane
-  // przez router Next.js — tutaj wszystko siedzi w jednym pliku.
+  // przez router Next.js, tutaj wszystko siedzi w jednym pliku.
   document.addEventListener('click', function (event) {
     var link = event.target.closest('[data-widok]');
     if (!link) return;
@@ -684,19 +664,13 @@ const panelScript = `
 
 writeFileSync(
   resolve(root, 'podglad-login.html'),
-  document('Podglad logowania — spotify-wrapped-auto', loginBody, `
-<script>
-  function motyw(wybor) {
-    if (wybor === 'system') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = wybor;
-  }
-</script>`),
+  document('Podglad logowania, spotify-wrapped-auto', loginBody, themeScript),
   'utf8',
 );
 
 writeFileSync(
   resolve(root, 'podglad-panel.html'),
-  document('Podglad panelu — spotify-wrapped-auto', panelBody, panelScript),
+  document('Podglad panelu, spotify-wrapped-auto', panelBody, panelScript),
   'utf8',
 );
 

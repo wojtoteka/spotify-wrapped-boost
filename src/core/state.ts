@@ -3,7 +3,7 @@
  *
  * Po co: limit dobowy i blokada powtorzen musza przezyc restart procesu.
  * Bez tego wystarczyloby zrestartowac program, zeby wyzerowac licznik minut
- * i wygenerowac 24 h ciaglego odtwarzania — czyli dokladnie to, czego
+ * i wygenerowac 24 h ciaglego odtwarzania, czyli dokladnie to, czego
  * ten program ma unikac.
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -72,7 +72,7 @@ export class StateStore {
       log.debug(`Wczytano stan z ${filePath}`);
       return new StateStore(filePath, state, log);
     } catch {
-      log.info('Brak zapisanego stanu — startuje od zera');
+      log.info('Brak zapisanego stanu, startuje od zera');
       return new StateStore(filePath, emptyState(), log);
     }
   }
@@ -106,7 +106,7 @@ export class StateStore {
     if (this.state.day === today) return false;
 
     this.log.info(
-      `Nowa doba (${today}) — zeruje licznik. Wczoraj: ` +
+      `Nowa doba (${today}), zeruje licznik. Wczoraj: ` +
         `${Math.round(this.state.listenedMinutesToday)} min w ${this.state.sessionsToday} sesjach.`,
     );
 

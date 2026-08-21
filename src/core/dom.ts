@@ -20,7 +20,7 @@ export async function firstVisible(
 ): Promise<Locator | null> {
   const deadline = Date.now() + timeoutMs;
 
-  // pierwszy obieg jest natychmiastowy, kolejne czekaja — dzieki temu
+  // pierwszy obieg jest natychmiastowy, kolejne czekaja, dzieki temu
   // element juz obecny w DOM zwracamy bez zadnego opoznienia
   do {
     for (const selector of selectors) {
@@ -28,7 +28,7 @@ export async function firstVisible(
         const locator = page.locator(selector).first();
         if (await locator.isVisible({ timeout: 250 })) return locator;
       } catch {
-        // niepoprawny selektor lub zmiana nawigacji w trakcie — probujemy dalej
+        // niepoprawny selektor lub zmiana nawigacji w trakcie, probujemy dalej
       }
     }
     if (Date.now() >= deadline) break;
@@ -48,7 +48,7 @@ export async function isAnyVisible(
 }
 
 /**
- * Klika pierwszy widoczny element z listy. Zwraca false, gdy nic nie znaleziono —
+ * Klika pierwszy widoczny element z listy. Zwraca false, gdy nic nie znaleziono -
  * wywolujacy decyduje, czy to blad, czy sytuacja dopuszczalna.
  */
 export async function clickFirst(
@@ -74,7 +74,7 @@ export async function clickFirst(
   }
 }
 
-/** Wpisuje tekst znak po znaku z losowym opoznieniem — jak czlowiek. */
+/** Wpisuje tekst znak po znaku z losowym opoznieniem, jak czlowiek. */
 export async function typeHumanLike(locator: Locator, value: string): Promise<void> {
   await locator.click({ timeout: 5_000 });
   await locator.fill('');
@@ -101,7 +101,7 @@ export async function readText(
 }
 
 /**
- * Odczyt atrybutu aria-checked — Spotify oznacza nim stan przyciskow
+ * Odczyt atrybutu aria-checked, Spotify oznacza nim stan przyciskow
  * shuffle i repeat. Zwraca 'true' | 'false' | 'mixed' | null.
  */
 export async function readAriaChecked(locator: Locator): Promise<string | null> {

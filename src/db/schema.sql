@@ -1,9 +1,9 @@
 -- ---------------------------------------------------------------------------
---  spotify-wrapped-auto — schemat bazy (MySQL 8 / MariaDB 10.5+)
+--  spotify-wrapped-auto, schemat bazy (MySQL 8 / MariaDB 10.5+)
 --
 --  Baza jest wspolna dla dwoch procesow:
---    * worker  — zapisuje historie odtwarzania i swoj stan (heartbeat),
---    * panel   — czyta statystyki i zapisuje polecenia sterujace.
+--    * worker, zapisuje historie odtwarzania i swoj stan (heartbeat),
+--    * panel , czyta statystyki i zapisuje polecenia sterujace.
 --  Komunikacja miedzy nimi idzie wylacznie przez tabele `control`:
 --    panel zapisuje zadany tryb, worker odpytuje go co kilkanascie sekund.
 --

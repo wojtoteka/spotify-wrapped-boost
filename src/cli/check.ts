@@ -1,5 +1,5 @@
 /**
- * npm run check — kontrola konfiguracji przed pierwszym uruchomieniem.
+ * npm run check, kontrola konfiguracji przed pierwszym uruchomieniem.
  *
  * Sprawdza .env, music.json, rozklad prawdopodobienstw, polaczenie z baza
  * i obecnosc przegladarki. Nic nie uruchamia i niczego nie zapisuje.
@@ -39,7 +39,7 @@ async function main(): Promise<void> {
 
   if (env.HEADLESS) {
     console.log(
-      `${WARN}HEADLESS=true zwykle uniemozliwia odtwarzanie — Widevine (DRM) nie dziala\n` +
+      `${WARN}HEADLESS=true zwykle uniemozliwia odtwarzanie, Widevine (DRM) nie dziala\n` +
         `        w trybie bezokienkowym. Na VPS zostaw HEADLESS=false i uruchom pod xvfb-run.`,
     );
   }
@@ -63,7 +63,7 @@ async function main(): Promise<void> {
   const declared = playlists.filter((p) => p.weight > 0).reduce((sum, p) => sum + p.chance, 0);
   if (Math.abs(declared - 100) > 0.01) {
     console.log(
-      `${WARN}Podane szanse sumuja sie do ${declared}%, nie do 100% — ` +
+      `${WARN}Podane szanse sumuja sie do ${declared}%, nie do 100%, ` +
         `program przeliczyl je proporcjonalnie (kolumna wyzej).`,
     );
   }
@@ -97,7 +97,7 @@ async function main(): Promise<void> {
   if (env.DAILY_MAX_LISTEN_MINUTES > availableMinutes * 0.85) {
     console.log(
       `${WARN}Limit dobowy zajmuje ponad 85% czasu poza cisza nocna. ` +
-        `To wzorzec trudny do obronienia jako naturalny — rozwaz nizsza wartosc.`,
+        `To wzorzec trudny do obronienia jako naturalny, rozwaz nizsza wartosc.`,
     );
   }
 
@@ -127,7 +127,7 @@ async function main(): Promise<void> {
       );
     }
   } else {
-    console.log(`${OK}Panel wylaczony (PANEL=false) — worker dziala samodzielnie`);
+    console.log(`${OK}Panel wylaczony (PANEL=false), worker dziala samodzielnie`);
   }
 
   if (env.DB_ENABLED) {
@@ -140,7 +140,7 @@ async function main(): Promise<void> {
       console.log(`${OK}Baza danych odpowiada (${env.DB_HOST}:${env.DB_PORT}/${env.DB_NAME})`);
     }
   } else {
-    console.log(`${OK}Baza wylaczona — historia odtwarzania nie bedzie zapisywana`);
+    console.log(`${OK}Baza wylaczona, historia odtwarzania nie bedzie zapisywana`);
   }
 
   heading('Pliki i katalogi');
@@ -156,8 +156,8 @@ async function main(): Promise<void> {
   const profileExists = existsSync(resolvePath(env.PROFILE_DIR, 'Default'));
   console.log(
     profileExists
-      ? `${OK}Profil zawiera zapisana sesje — logowanie zapewne nie bedzie potrzebne`
-      : `${WARN}Profil jest pusty — przy pierwszym starcie program poprosi o kod z e-maila`,
+      ? `${OK}Profil zawiera zapisana sesje, logowanie zapewne nie bedzie potrzebne`
+      : `${WARN}Profil jest pusty, przy pierwszym starcie program poprosi o kod z e-maila`,
   );
 
   console.log();

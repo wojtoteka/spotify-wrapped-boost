@@ -9,7 +9,7 @@ export const DAY = 24 * HOUR;
 
 /**
  * Czekanie, ktore da sie przerwac sygnalem AbortSignal.
- * Nie rzuca wyjatkiem przy przerwaniu — konczy sie po prostu wczesniej,
+ * Nie rzuca wyjatkiem przy przerwaniu, konczy sie po prostu wczesniej,
  * a wywolujacy sprawdza `signal.aborted`.
  */
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -85,7 +85,7 @@ export function minuteOfDay(date: Date): number {
   return date.getHours() * 60 + date.getMinutes();
 }
 
-/** Lokalna data jako YYYY-MM-DD — klucz do resetu limitow dobowych. */
+/** Lokalna data jako YYYY-MM-DD, klucz do resetu limitow dobowych. */
 export function localDayKey(date: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -109,7 +109,7 @@ export function nextOccurrenceOf(minuteTarget: number, from: Date = new Date()):
   return target.getTime();
 }
 
-/** Timestamp najblizszej polnocy — moment resetu limitu dobowego. */
+/** Timestamp najblizszej polnocy, moment resetu limitu dobowego. */
 export function nextMidnight(from: Date = new Date()): number {
   const midnight = new Date(from);
   midnight.setHours(24, 0, 0, 0);

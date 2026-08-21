@@ -4,95 +4,97 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Podglad logowania — spotify-wrapped-auto</title>
+<title>Podglad logowania, spotify-wrapped-auto</title>
 <!--
-  PODGLAD STATYCZNY - ten plik nie laczy sie z niczym i niczego nie zapisuje.
+  PODGLAD STATYCZNY. Ten plik nie laczy sie z niczym i niczego nie zapisuje.
 
   Arkusz nizej jest wklejony bez zmian z panel/src/app/globals.css, a napisy
   pochodza z prawdziwych komponentow panelu. Dane sa zmyslone.
 
-  Wygenerowany przez scripts/generuj-podglad.mjs — po zmianach w stylach
+  Wygenerowany przez scripts/generuj-podglad.mjs. Po zmianach w stylach
   albo w komponentach uruchom:  npm run podglad
 -->
 <style>
 /*
   Panel spotify-wrapped-auto.
 
-  Zalozenie: narzedzie, nie strona reklamowa. Zadnych animacji, cieni ani
-  gradientow — wlosowe kreski zamiast obramowan kart, jeden maly promien
-  zaokraglenia, jeden kolor akcentu uzywany oszczednie. Wszystko ma byc
-  czytelne na telefonie przez tunel SSH o drugiej w nocy.
+  Decyzje, ktore trzymaja caly wyglad:
+
+  1. Chlodna szarosc jako podstawa, jeden cieply akcent. Akcent celowo nie jest
+     zielony. Zielen przy narzedziu do Spotify to odruch, nie decyzja, a czarne
+     tlo z jaskrawa zielenia widac dzis na co drugim panelu.
+
+  2. Kazda liczba, godzina, identyfikator i linia logu idzie krojem o stalej
+     szerokosci znaku, z cyframi tabelarycznymi. Kolumny liczb stoja wtedy
+     w pionie co do piksela, a czas czyta sie jednym spojrzeniem. Zdania
+     zostaja w kroju bezszeryfowym.
+
+  3. Karty nie sa identyczne. Karta stanu ma pasek po lewej i wiecej oddechu,
+     kafelki liczbowe zlewaja sie w jedna listwe, tabele nie maja zewnetrznej
+     ramki. Sekcje roznia sie wysokoscia, bo roznia sie zadaniem.
+
+  4. Zero animacji i zero cieni. To narzedzie do nadzoru, ma byc czytelne
+     o drugiej w nocy przez tunel SSH.
 */
 
 :root {
-  --bg: #ffffff;
-  --surface: #fafafa;
-  --surface-alt: #f2f2f2;
-  --text: #16181d;
-  --text-muted: #63676f;
-  --text-faint: #8b8f97;
-  --rule: #dcdee2;
-  --accent: #10794f;
-  --on-accent: #ffffff;
-  --accent-soft: rgba(16, 121, 79, 0.1);
-  --good: #10794f;
-  --warn: #9a6407;
-  --bad: #a32c22;
-  --idle: #63676f;
+  /* piec barw neutralnych */
+  --page: #f2f4f7;
+  --card: #fbfcfd;
+  --card-2: #eef1f5;
+  --line: #d9dee5;
+  --ink: #171a1f;
+  --ink-2: #5a6270;
+  --ink-3: #69707f;
 
-  --radius: 3px;
-  --hairline: 1px;
+  /* dwie barwy znaczace: akcent i alarm */
+  --accent: #9a5b00;
+  --accent-soft: rgba(154, 91, 0, 0.13);
+  --on-accent: #fdfcfa;
+  --alarm: #9c2f26;
 
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
+  --radius: 2px;
+  --bar: 3px;
 
-  --font-body: "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-ui: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
 }
 
 /*
   Motyw ciemny zapisany dwa razy: raz dla ustawienia systemowego, raz dla
-  wyboru recznego. Drugi blok stoi nizej, wiec wygrywa — i dlatego przelacznik
-  dziala w obie strony, takze gdy system mowi co innego.
+  wyboru recznego. Drugi blok stoi nizej, wiec wygrywa, i dlatego przelacznik
+  dziala takze wtedy, gdy system mowi co innego.
 */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #131417;
-    --surface: #1a1c20;
-    --surface-alt: #212429;
-    --text: #e6e8ec;
-    --text-muted: #9aa0aa;
-    --text-faint: #6f757e;
-    --rule: #2c3037;
-    --accent: #3ec98a;
-    --on-accent: #0d1a14;
-    --accent-soft: rgba(62, 201, 138, 0.14);
-    --good: #3ec98a;
-    --warn: #e0a94a;
-    --bad: #e8756a;
-    --idle: #9aa0aa;
+    --page: #15171b;
+    --card: #1c1f25;
+    --card-2: #23272f;
+    --line: #2d323b;
+    --ink: #e3e7ed;
+    --ink-2: #98a1b0;
+    --ink-3: #8b93a1;
+
+    --accent: #e3a23c;
+    --accent-soft: rgba(227, 162, 60, 0.16);
+    --on-accent: #1a1509;
+    --alarm: #e58174;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #131417;
-  --surface: #1a1c20;
-  --surface-alt: #212429;
-  --text: #e6e8ec;
-  --text-muted: #9aa0aa;
-  --text-faint: #6f757e;
-  --rule: #2c3037;
-  --accent: #3ec98a;
-  --on-accent: #0d1a14;
-  --accent-soft: rgba(62, 201, 138, 0.14);
-  --good: #3ec98a;
-  --warn: #e0a94a;
-  --bad: #e8756a;
-  --idle: #9aa0aa;
+  --page: #15171b;
+  --card: #1c1f25;
+  --card-2: #23272f;
+  --line: #2d323b;
+  --ink: #e3e7ed;
+  --ink-2: #98a1b0;
+  --ink-3: #8b93a1;
+
+  --accent: #e3a23c;
+  --accent-soft: rgba(227, 162, 60, 0.16);
+  --on-accent: #1a1509;
+  --alarm: #e58174;
 }
 
 *,
@@ -107,18 +109,24 @@ html {
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-body);
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-ui);
   font-size: 15px;
-  line-height: 1.5;
+  line-height: 1.55;
   -webkit-text-size-adjust: 100%;
 }
 
-/* Zadnych przejsc w calym panelu — to swiadoma decyzja, nie przeoczenie. */
-* {
-  transition: none !important;
-  animation: none !important;
+/* Panel nie ma ani jednej animacji. Ten blok jest siatka bezpieczenstwa,
+   gdyby kiedys ktoras trafila do arkusza. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 a {
@@ -134,219 +142,333 @@ h1,
 h2,
 h3 {
   margin: 0;
-  font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 h1 {
-  font-size: 20px;
+  font-size: 30px;
+  font-weight: 600;
 }
 
 h2 {
-  font-size: 16px;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 h3 {
   font-size: 14px;
+  font-weight: 600;
 }
 
-/* ------------------------------------------------------------------ uklad */
-
-.shell {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 0 var(--space-4) var(--space-6);
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
+
+/* ==========================================================  gorny pasek  */
 
 .topbar {
-  border-bottom: var(--hairline) solid var(--rule);
-  background: var(--surface);
-  margin-bottom: var(--space-5);
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
 }
 
 .topbar-inner {
-  max-width: 1080px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: var(--space-3) var(--space-4);
+  padding: 10px 20px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: 20px;
 }
 
 .brand {
   font-weight: 600;
-  color: var(--text);
+  font-size: 14px;
+  letter-spacing: -0.01em;
   white-space: nowrap;
 }
 
 .brand span {
-  color: var(--text-faint);
-  font-weight: 400;
-  font-size: 12px;
   display: block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
 }
 
 .nav {
   display: flex;
-  gap: var(--space-1);
   flex-wrap: wrap;
+  gap: 2px;
   flex: 1;
 }
 
 .nav a {
-  color: var(--text-muted);
-  padding: var(--space-1) var(--space-3);
+  color: var(--ink-2);
+  padding: 5px 11px;
   border-radius: var(--radius);
-  border: var(--hairline) solid transparent;
+  border: 1px solid transparent;
 }
 
 .nav a:hover {
-  background: var(--surface-alt);
+  color: var(--ink);
+  background: var(--card-2);
   text-decoration: none;
 }
 
+/* Biezaca strona nie jest podkreslona kolorem, tylko odwrocona.
+   Dzieki temu widac ja takze bez rozpoznawania barw. */
 .nav a[aria-current="page"] {
-  color: var(--text);
-  border-color: var(--rule);
-  background: var(--bg);
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--page);
+  font-weight: 600;
 }
 
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
   font-size: 13px;
-  color: var(--text-muted);
+  color: var(--ink-2);
 }
 
-/* ------------------------------------------------------------------ karty */
+/* ================================================================  uklad  */
+
+.shell {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+}
+
+.grid {
+  display: grid;
+  gap: 16px;
+}
+
+.grid-2 {
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  align-items: start;
+}
+
+.grid-4 {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+/* ================================================================  karty  */
 
 .card {
-  border: var(--hairline) solid var(--rule);
+  background: var(--card);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--surface);
-  padding: var(--space-4);
-  margin-bottom: var(--space-4);
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+
+/*
+  Karta stanu jest inna niz reszta: szerszy oddech i pasek po lewej w kolorze
+  biezacej fazy. To jedyne miejsce w panelu, gdzie kolor niesie tresc,
+  wiec jedyne, ktore dostaje taki pasek.
+*/
+.card--status {
+  padding: 20px 22px;
+  border-left-width: var(--bar);
+  border-left-color: var(--ink-3);
+}
+
+.card--tone-good {
+  border-left-color: var(--accent);
+}
+
+.card--tone-warn {
+  border-left-color: var(--accent);
+}
+
+.card--tone-bad {
+  border-left-color: var(--alarm);
 }
 
 .card-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-3);
+  gap: 16px;
   flex-wrap: wrap;
+  margin-bottom: 14px;
 }
 
 .card-head p {
   margin: 0;
   font-size: 13px;
-  color: var(--text-muted);
+  color: var(--ink-2);
 }
 
-.grid {
-  display: grid;
-  gap: var(--space-4);
+/* Nadpis nad naglowkiem strony: krotka etykieta monospace, nie zdanie. */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0 0 4px;
 }
 
-.grid-2 {
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+/* ==============================================  listwa z podsumowaniem  */
+
+/*
+  Cztery liczby nie stoja w czterech pudelkach, tylko w jednej listwie
+  dzielonej kreskami. Rzad identycznych kart to najczestszy uklad panelu,
+  a tutaj liczby i tak czyta sie razem, nie osobno.
+*/
+.rail {
+  display: flex;
+  flex-wrap: wrap;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-bottom: 16px;
 }
 
-.grid-4 {
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+.rail > * {
+  flex: 1 1 170px;
+  padding: 13px 18px;
+  min-width: 0;
 }
 
-/* ---------------------------------------------------------------- kafelki */
+.rail > * + * {
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 760px) {
+  .rail {
+    flex-wrap: nowrap;
+  }
+
+  .rail > * + * {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+}
 
 .tile {
-  border: var(--hairline) solid var(--rule);
+  background: var(--card);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--bg);
-  padding: var(--space-3);
+  padding: 13px 16px;
+}
+
+/* W listwie kafelek jest juz w ramce listwy, wiec swojej nie potrzebuje. */
+.rail .tile {
+  border: 0;
+  border-radius: 0;
+  padding: 13px 18px;
 }
 
 .tile-label {
-  font-size: 12px;
-  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: var(--ink-3);
 }
 
 .tile-value {
-  font-size: 22px;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 30px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  margin-top: var(--space-1);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin-top: 4px;
 }
 
 .tile-note {
   font-size: 12px;
-  color: var(--text-faint);
-  margin-top: var(--space-1);
+  color: var(--ink-2);
+  margin-top: 3px;
 }
 
-/* ----------------------------------------------------------------- status */
+/* ===============================================================  status  */
 
 .status-line {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
+  font-size: 21px;
   font-weight: 600;
-  font-size: 17px;
+  letter-spacing: -0.01em;
 }
 
+/*
+  Kropka stanu niesie tresc takze bez koloru: wypelniona znaczy, ze gra,
+  sama obwodka znaczy, ze stoi z czyjejs decyzji. Osoba nierozrozniajaca
+  barw odczyta to tak samo.
+*/
 .dot {
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   flex: none;
-  background: var(--idle);
+  background: var(--ink-3);
+  border: 2px solid var(--ink-3);
 }
 
 .dot-good {
-  background: var(--good);
+  background: var(--accent);
+  border-color: var(--accent);
 }
+
 .dot-warn {
-  background: var(--warn);
+  background: transparent;
+  border-color: var(--accent);
 }
+
 .dot-bad {
-  background: var(--bad);
+  background: var(--alarm);
+  border-color: var(--alarm);
 }
+
 .dot-idle {
-  background: var(--idle);
+  background: transparent;
+  border-color: var(--ink-3);
 }
 
 .status-detail {
-  color: var(--text-muted);
-  font-size: 13px;
-  margin-top: var(--space-1);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  margin-top: 4px;
+  max-width: 68ch;
 }
 
 .nowplaying {
-  border-top: var(--hairline) solid var(--rule);
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 14px;
 }
 
 .nowplaying-title {
+  font-size: 17px;
   font-weight: 600;
 }
 
 .nowplaying-meta {
   font-size: 13px;
-  color: var(--text-muted);
+  color: var(--ink-2);
+  margin-top: 2px;
 }
 
-/* --------------------------------------------------------------- postepy */
+/* ==========================================  paski postepu i slupki dnia  */
 
 .meter {
-  height: 6px;
-  background: var(--surface-alt);
-  border-radius: var(--radius);
+  height: 4px;
+  background: var(--card-2);
+  border-radius: 0;
   overflow: hidden;
-  margin-top: var(--space-2);
+  margin-top: 8px;
 }
 
 .meter-fill {
@@ -354,20 +476,20 @@ h3 {
   background: var(--accent);
 }
 
-/* Slupki dzienne — czysty CSS, bez zadnej biblioteki wykresow. */
+/* Wykres dzienny bez zadnej biblioteki: tyle prostokatow, ile dni. */
 .bars {
   display: flex;
   align-items: flex-end;
-  gap: 2px;
-  height: 120px;
-  border-bottom: var(--hairline) solid var(--rule);
-  padding-top: var(--space-2);
+  gap: 3px;
+  height: 132px;
+  padding-top: 8px;
+  border-bottom: 1px solid var(--line);
   overflow-x: auto;
 }
 
 .bar {
-  flex: 1 0 8px;
-  min-width: 8px;
+  flex: 1 0 9px;
+  min-width: 9px;
   background: var(--accent-soft);
   border-top: 2px solid var(--accent);
 }
@@ -375,15 +497,31 @@ h3 {
 .bars-labels {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
+  font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-faint);
-  margin-top: var(--space-1);
+  color: var(--ink-3);
+  margin-top: 6px;
 }
 
-/* --------------------------------------------------------------- tabele */
+/* ===============================================================  tabele  */
 
 .table-wrap {
   overflow-x: auto;
+}
+
+/* Karta z sama tabela nie ma wewnetrznego marginesu, bo tabela ma wlasny. */
+.card--table {
+  padding: 16px 0 0;
+}
+
+.card--table .card-head {
+  padding: 0 18px;
+}
+
+.card--table .empty,
+.card--table > .note {
+  margin: 0 18px 16px;
 }
 
 table {
@@ -395,23 +533,26 @@ table {
 th,
 td {
   text-align: left;
-  padding: var(--space-2) var(--space-3);
-  border-bottom: var(--hairline) solid var(--rule);
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--line);
   vertical-align: top;
 }
 
 th {
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-  font-weight: 600;
+  color: var(--ink-3);
   white-space: nowrap;
+  border-bottom-color: var(--ink-3);
 }
 
 td.num,
 th.num {
   text-align: right;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -421,18 +562,19 @@ tbody tr:last-child td {
 }
 
 .rank {
-  color: var(--text-faint);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  width: 2em;
+  color: var(--ink-3);
+  width: 2.5em;
 }
 
-/* ------------------------------------------------------------ formularze */
+/* ===========================================================  formularze  */
 
 label {
   display: block;
   font-size: 13px;
-  color: var(--text-muted);
-  margin-bottom: var(--space-1);
+  color: var(--ink-2);
+  margin-bottom: 4px;
 }
 
 input[type="text"],
@@ -442,21 +584,24 @@ input[type="number"],
 select,
 textarea {
   width: 100%;
-  padding: 7px 9px;
+  padding: 7px 10px;
   font: inherit;
   font-size: 14px;
-  color: var(--text);
-  background: var(--bg);
-  border: var(--hairline) solid var(--rule);
+  color: var(--ink);
+  background: var(--page);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
 }
 
-input:focus,
-select:focus,
-textarea:focus,
-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+input[type="number"],
+input.mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+input::placeholder {
+  color: var(--ink-3);
 }
 
 input[type="checkbox"] {
@@ -470,21 +615,22 @@ button,
   font: inherit;
   font-size: 14px;
   padding: 7px 14px;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  border: var(--hairline) solid var(--rule);
-  background: var(--bg);
-  color: var(--text);
+  background: var(--card);
+  color: var(--ink);
   cursor: pointer;
 }
 
 button:hover:not(:disabled),
 .button:hover {
-  background: var(--surface-alt);
+  border-color: var(--ink-3);
+  background: var(--card-2);
   text-decoration: none;
 }
 
 button:disabled {
-  opacity: 0.5;
+  color: var(--ink-3);
   cursor: not-allowed;
 }
 
@@ -495,27 +641,37 @@ button.primary {
   font-weight: 600;
 }
 
-button.primary:hover:not(:disabled) {
-  background: var(--accent);
-  opacity: 0.9;
+button.primary:disabled {
+  background: var(--card);
+  border-color: var(--line);
+  color: var(--ink-3);
+  font-weight: 400;
 }
 
 button.danger {
-  color: var(--bad);
-  border-color: var(--rule);
+  color: var(--alarm);
+  padding: 7px 10px;
+}
+
+/* Wybrana pozycja w rzedzie przelacznikow, ta sama zasada co w nawigacji. */
+.button[aria-current="page"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--page);
+  font-weight: 600;
 }
 
 .button-row {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 8px;
   align-items: center;
 }
 
 .field-row {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: 12px;
   align-items: flex-end;
 }
 
@@ -524,181 +680,244 @@ button.danger {
   min-width: 100px;
 }
 
-/* ------------------------------------------------------------- komunikaty */
+/* =========================================================  komunikaty  */
 
+/*
+  Komunikat nie jest kolorowym pudelkiem. To tekst z pionowa kreska po lewej,
+  bo w panelu do nadzoru wiekszosc komunikatow jest zwyczajna informacja
+  i nie ma powodu, zeby krzyczaly.
+*/
 .note {
-  border: var(--hairline) solid var(--rule);
-  border-left: 3px solid var(--text-faint);
-  border-radius: var(--radius);
-  background: var(--bg);
-  padding: var(--space-3);
+  border-left: var(--bar) solid var(--line);
+  padding: 2px 0 2px 14px;
   font-size: 13px;
-  color: var(--text-muted);
-  margin-bottom: var(--space-4);
+  color: var(--ink-2);
+  margin: 0 0 16px;
+  max-width: 78ch;
   white-space: pre-wrap;
 }
 
 .note-warn {
-  border-left-color: var(--warn);
+  border-left-color: var(--accent);
 }
+
 .note-bad {
-  border-left-color: var(--bad);
-  color: var(--text);
+  border-left-color: var(--alarm);
+  color: var(--ink);
 }
+
 .note-good {
-  border-left-color: var(--good);
+  border-left-color: var(--accent);
 }
 
 .badge {
   display: inline-block;
+  font-family: var(--font-mono);
   font-size: 11px;
-  padding: 1px 6px;
+  letter-spacing: 0.04em;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  border: var(--hairline) solid var(--rule);
-  color: var(--text-muted);
+  color: var(--ink-2);
   white-space: nowrap;
 }
 
 .mono {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .muted {
-  color: var(--text-muted);
+  color: var(--ink-2);
 }
 
 .faint {
-  color: var(--text-faint);
+  color: var(--ink-3);
 }
 
 .empty {
-  color: var(--text-faint);
+  color: var(--ink-3);
   font-size: 13px;
-  padding: var(--space-4) 0;
+  padding: 28px 0;
   text-align: center;
 }
 
-/* --------------------------------------------------------------- logowanie */
+/* =============================================================  logowanie  */
 
 .signin-page {
   min-height: 100vh;
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: var(--space-4);
+  padding: 40px 20px;
 }
 
+/*
+  Pudelko logowania stoi po lewej, nie na srodku. Wyrownanie do lewej
+  jest tu naturalne: czyta sie od lewej krawedzi, tak jak formularz.
+*/
 .signin-box {
   width: 100%;
-  max-width: 360px;
-  border: var(--hairline) solid var(--rule);
+  max-width: 380px;
+  margin-left: max(20px, 12vw);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: var(--bar) solid var(--accent);
   border-radius: var(--radius);
-  background: var(--surface);
-  padding: var(--space-5);
+  padding: 28px 30px 30px;
 }
 
 .signin-box h1 {
-  margin-bottom: var(--space-1);
+  font-size: 22px;
+  margin-bottom: 6px;
 }
 
-.signin-box p {
-  margin: 0 0 var(--space-4);
-  font-size: 13px;
-  color: var(--text-muted);
+.signin-box > p {
+  margin: 0 0 22px;
+  font-size: 13.5px;
+  color: var(--ink-2);
 }
 
 .signin-box label {
-  margin-top: var(--space-3);
+  margin-top: 14px;
 }
 
 .signin-box button {
   width: 100%;
-  margin-top: var(--space-4);
+  margin-top: 22px;
 }
 
-/* ------------------------------------------------------------------- logi */
+@media (max-width: 700px) {
+  .signin-box {
+    margin-left: 0;
+  }
+
+  .signin-page {
+    align-items: flex-start;
+  }
+}
+
+/* ==================================================================  logi  */
 
 .log-list {
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 12.5px;
+  line-height: 1.65;
 }
 
 .log-line {
   display: flex;
-  gap: var(--space-3);
-  padding: 2px 0;
-  border-bottom: var(--hairline) solid var(--rule);
+  gap: 14px;
+  padding: 3px 18px;
+  border-bottom: 1px solid var(--line);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
+.log-line:last-child {
+  border-bottom: 0;
+}
+
 .log-time {
-  color: var(--text-faint);
   flex: none;
+  color: var(--ink-3);
   white-space: nowrap;
 }
 
+/* Poziom logu jest pisany malymi literami i stalej szerokosci, wiec kolumna
+   trzyma sie sama, bez ustawiania szerokosci na sztywno. */
 .log-level {
   flex: none;
-  width: 44px;
-  text-transform: uppercase;
+  width: 5ch;
 }
 
 .log-level-error {
-  color: var(--bad);
+  color: var(--alarm);
 }
+
 .log-level-warn {
-  color: var(--warn);
+  color: var(--accent);
 }
+
 .log-level-info {
-  color: var(--text-muted);
+  color: var(--ink-2);
 }
+
 .log-level-debug {
-  color: var(--text-faint);
+  color: var(--ink-3);
 }
 
 .log-scope {
   flex: none;
-  color: var(--text-faint);
-  width: 90px;
+  width: 11ch;
+  color: var(--ink-3);
 }
+
+/* ==================================================================  stopka  */
 
 footer.foot {
-  border-top: var(--hairline) solid var(--rule);
-  margin-top: var(--space-6);
-  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  margin-top: 40px;
+  padding-top: 14px;
   font-size: 12px;
-  color: var(--text-faint);
+  color: var(--ink-3);
   display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
   flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 100%;
 }
 
+/* ==============================================================  waskie  */
+
 @media (max-width: 640px) {
+  h1 {
+    font-size: 25px;
+  }
+
+  .tile-value {
+    font-size: 26px;
+  }
+
   .topbar-inner {
-    gap: var(--space-2);
+    gap: 10px;
+    padding: 10px 14px;
+  }
+
+  .shell {
+    padding: 18px 14px 36px;
+  }
+
+  .card {
+    padding: 14px;
+  }
+
+  .card--status {
+    padding: 16px;
+  }
+
+  .card--table {
+    padding: 14px 0 0;
+  }
+
+  .card--table .card-head {
+    padding: 0 14px;
+  }
+
+  th,
+  td {
+    padding: 8px 14px;
+  }
+
+  .log-line {
+    padding: 3px 14px;
+    gap: 10px;
   }
 
   .log-scope {
     display: none;
   }
 }
-
-/* --- dodatki wylacznie na potrzeby podgladu, w panelu ich nie ma --- */
-.preview-flag {
-  border: var(--hairline) solid var(--rule);
-  border-left: 3px solid var(--warn);
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: var(--space-2) var(--space-3);
-  font-size: 12px;
-  color: var(--text-muted);
-  margin: var(--space-3) 0 var(--space-4);
-}
-.view[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -707,11 +926,6 @@ footer.foot {
   <div class="signin-box">
     <h1>spotify-wrapped-auto</h1>
     <p>Panel sterowania. Zaloguj sie kontem zalozonym poleceniem npm run panel:user.</p>
-
-    <div class="preview-flag">
-      Podglad statyczny. Formularz nic nie wysyla &mdash; w panelu obsluguje go akcja
-      serwerowa, wiec dziala takze przy wylaczonym JavaScripcie.
-    </div>
 
     <form onsubmit="return false">
       <label for="email">Adres e-mail</label>
@@ -723,20 +937,9 @@ footer.foot {
       <button type="submit" class="primary">Zaloguj</button>
     </form>
 
-    <div class="note note-bad" style="margin-top:var(--space-5);margin-bottom:0">
-      Nieprawidlowy adres e-mail lub haslo.
-    </div>
-    <p class="faint" style="margin-top:var(--space-2);font-size:12px">
-      &uarr; tak wyglada komunikat bledu. Jest celowo jeden i ogolny: rozroznianie
-      &bdquo;nie ma takiego konta&rdquo; od &bdquo;zle haslo&rdquo; podpowiadaloby, ktore adresy istnieja.
-      Piec nieudanych prob blokuje adres na 15 minut.
+    <p class="faint" style="margin:22px 0 0;font-size:12px">
+      Podglad statyczny. Formularz nic nie wysyla.
     </p>
-
-    <div class="button-row" style="margin-top:var(--space-4)">
-      <button type="button" onclick="motyw('light')">Motyw jasny</button>
-      <button type="button" onclick="motyw('dark')">Motyw ciemny</button>
-      <button type="button" onclick="motyw('system')">Jak system</button>
-    </div>
   </div>
 </div>
 

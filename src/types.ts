@@ -23,7 +23,7 @@ export interface Playlist extends RawPlaylist {
   url: string;
   /** Znormalizowana waga w zakresie 0-1, suma po wszystkich aktywnych = 1. */
   weight: number;
-  /** Realny udzial procentowy po normalizacji — do wyswietlania. */
+  /** Realny udzial procentowy po normalizacji, do wyswietlania. */
   effectiveChance: number;
 }
 
@@ -42,7 +42,7 @@ export interface AppState {
   /** Wylosowane na dzis granice godzin ciszy (minuty od polnocy). */
   quietStartMinute: number | null;
   quietEndMinute: number | null;
-  /** ISO timestamp ostatniego zapisu — czysto informacyjnie. */
+  /** ISO timestamp ostatniego zapisu, czysto informacyjnie. */
   updatedAt: string;
 }
 
@@ -70,7 +70,7 @@ export interface NowPlaying {
   artist: string;
 }
 
-/** Faza, w ktorej znajduje sie worker — pokazywana w panelu. */
+/** Faza, w ktorej znajduje sie worker, pokazywana w panelu. */
 export type WorkerState =
   | 'starting'
   | 'playing'

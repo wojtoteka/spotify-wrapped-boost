@@ -2,7 +2,7 @@
  * Ochrona stron i tras API.
  *
  * Panel nie korzysta z middleware Auth.js, bo to biegloby na runtime Edge,
- * gdzie sterownik MySQL nie dziala. Kazda strona i trasa sprawdza sesje sama —
+ * gdzie sterownik MySQL nie dziala. Kazda strona i trasa sprawdza sesje sama -
  * jeden dodatkowy wiersz kodu w zamian za brak calej warstwy komplikacji.
  */
 import 'server-only';

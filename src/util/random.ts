@@ -27,7 +27,7 @@ export function chance(probability: number): boolean {
 
 /**
  * Losowanie z rozkladu normalnego (Box-Muller) obciete do [min, max].
- * Srodek przedzialu jest najbardziej prawdopodobny — dzieki temu dlugosci
+ * Srodek przedzialu jest najbardziej prawdopodobny, dzieki temu dlugosci
  * sesji ukladaja sie w naturalny "dzwon", a nie w plaska linie.
  */
 export function gaussianInt(min: number, max: number): number {
@@ -44,7 +44,7 @@ export function gaussianInt(min: number, max: number): number {
     const value = mean + stdDev * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
     if (value >= lo && value <= hi) return Math.round(value);
   }
-  // gdyby osiem prob wypadlo poza zakresem — bezpieczny fallback
+  // gdyby osiem prob wypadlo poza zakresem, bezpieczny fallback
   return randomInt(lo, hi);
 }
 
@@ -59,7 +59,7 @@ export function pickWeighted<T>(items: readonly T[], weightOf: (item: T) => numb
   const total = weights.reduce((sum, w) => sum + w, 0);
 
   if (total <= 0) {
-    // wszystkie wagi zerowe — degradujemy do losowania rownomiernego
+    // wszystkie wagi zerowe, degradujemy do losowania rownomiernego
     return items[randomInt(0, items.length - 1)] as T;
   }
 

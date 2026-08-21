@@ -22,7 +22,7 @@ export function resolvePanelAddress() {
   const host = env.PANEL_HOST || '127.0.0.1';
 
   if (env.PANEL && !['true', '1', 'yes', 'tak', 'on'].includes(String(env.PANEL).toLowerCase())) {
-    console.warn('[panel] Uwaga: PANEL=false w .env — worker nie bedzie zapisywal danych do bazy.');
+    console.warn('[panel] Uwaga: PANEL=false w .env, worker nie bedzie zapisywal danych do bazy.');
   }
 
   return { host, port: Number.isFinite(port) ? port : 3000 };

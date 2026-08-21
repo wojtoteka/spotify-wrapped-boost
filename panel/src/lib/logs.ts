@@ -2,7 +2,7 @@
  * Podglad pliku logu i stanu z katalogu data/.
  *
  * Plik logu potrafi urosnac do setek megabajtow, wiec nigdy nie wczytujemy go
- * w calosci — czytamy wylacznie ostatni kawalek i z niego wycinamy linie.
+ * w calosci, czytamy wylacznie ostatni kawalek i z niego wycinamy linie.
  */
 import 'server-only';
 import { open, stat, readFile } from 'node:fs/promises';
@@ -47,7 +47,7 @@ export async function readLogTail(limit = 300): Promise<LogLine[]> {
     await handle.read(buffer, 0, length, position);
 
     const text = buffer.toString('utf8');
-    // pierwsza linia po odczycie od srodka pliku bywa ucieta — pomijamy ja
+    // pierwsza linia po odczycie od srodka pliku bywa ucieta, pomijamy ja
     const lines = text.split('\n').slice(position > 0 ? 1 : 0);
 
     return lines
@@ -73,7 +73,7 @@ export interface StateFile {
   updatedAt: string;
 }
 
-/** Zawartosc data/state.json — to, czym worker faktycznie sie kieruje. */
+/** Zawartosc data/state.json, to, czym worker faktycznie sie kieruje. */
 export async function readStateFile(): Promise<StateFile | null> {
   try {
     const raw = await readFile(resolve(panelEnv.dataDir, 'state.json'), 'utf8');
@@ -83,7 +83,7 @@ export async function readStateFile(): Promise<StateFile | null> {
   }
 }
 
-/** Rozmiar pliku logu w megabajtach — przydatny sygnal, ze czas na rotacje. */
+/** Rozmiar pliku logu w megabajtach, przydatny sygnal, ze czas na rotacje. */
 export async function logFileSizeMb(): Promise<number | null> {
   try {
     const info = await stat(panelEnv.logFile);

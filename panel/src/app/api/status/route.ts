@@ -1,4 +1,4 @@
-/** Zywy stan workera dla pulpitu — odpytywany co kilka sekund. */
+/** Zywy stan workera dla pulpitu, odpytywany co kilka sekund. */
 import { NextResponse } from 'next/server';
 import { currentUser } from '@/lib/guard';
 import { getControl } from '@/lib/control';

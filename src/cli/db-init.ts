@@ -1,5 +1,5 @@
 /**
- * npm run db:init — zaklada tabele w bazie.
+ * npm run db:init, zaklada tabele w bazie.
  *
  * Skrypt jest idempotentny (same CREATE TABLE IF NOT EXISTS), wiec mozna go
  * uruchamiac wielokrotnie, takze po aktualizacji projektu.
@@ -15,7 +15,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 /**
  * Rozbija plik .sql na pojedyncze polecenia.
- * Pula ma wylaczone multipleStatements, wiec wysylamy je po kolei — przy okazji
+ * Pula ma wylaczone multipleStatements, wiec wysylamy je po kolei, przy okazji
  * blad w jednym poleceniu wskazuje dokladnie, ktore z nich zawiodlo.
  */
 function splitStatements(sql: string): string[] {
@@ -37,7 +37,7 @@ async function main(): Promise<void> {
   const log = createLogger('db:init');
 
   if (!env.DB_ENABLED) {
-    log.error('DB_ENABLED=false — wlacz baze w .env, zanim zalozysz tabele.');
+    log.error('DB_ENABLED=false, wlacz baze w .env, zanim zalozysz tabele.');
     process.exit(2);
   }
 
@@ -79,7 +79,7 @@ async function main(): Promise<void> {
       }
     }
     log.info('Schemat gotowy.');
-    log.info('Nastepny krok — konto do panelu:  npm run panel:user -- e-mail haslo');
+    log.info('Nastepny krok, konto do panelu:  npm run panel:user -- e-mail haslo');
   } finally {
     await closePool();
   }

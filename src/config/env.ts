@@ -107,7 +107,7 @@ const EnvSchema = z.object({
   PANEL_PORT: numeric(3000).pipe(z.number().int().min(1).max(65535)),
   PANEL_HOST: text('127.0.0.1'),
 
-  // sterowanie z panelu — jak czesto worker sprawdza polecenia
+  // sterowanie z panelu, jak czesto worker sprawdza polecenia
   CONTROL_POLL_SECONDS: numeric(15).pipe(z.number().int().min(5).max(300)),
 
   // baza danych
@@ -128,7 +128,7 @@ export type Env = z.infer<typeof EnvSchema> & {
 export class ConfigError extends Error {}
 
 /**
- * Dodatkowe reguly, ktorych nie da sie wyrazic pojedynczym polem schematu —
+ * Dodatkowe reguly, ktorych nie da sie wyrazic pojedynczym polem schematu -
  * glownie spojnosc par min/max.
  */
 function assertConsistency(env: z.infer<typeof EnvSchema>): void {
@@ -149,14 +149,14 @@ function assertConsistency(env: z.infer<typeof EnvSchema>): void {
   if (env.SESSION_MIN_MINUTES > env.DAILY_MAX_LISTEN_MINUTES) {
     throw new ConfigError(
       `SESSION_MIN_MINUTES (${env.SESSION_MIN_MINUTES}) przekracza DAILY_MAX_LISTEN_MINUTES ` +
-        `(${env.DAILY_MAX_LISTEN_MINUTES}) — zadna sesja nigdy by sie nie zaczela`,
+        `(${env.DAILY_MAX_LISTEN_MINUTES}), zadna sesja nigdy by sie nie zaczela`,
     );
   }
 
   // panel rozmawia z workerem wylacznie przez baze, wiec bez bazy nie ma panelu
   if (env.PANEL && !env.DB_ENABLED) {
     throw new ConfigError(
-      'PANEL=true wymaga DB_ENABLED=true — panel wymienia dane z workerem przez baze danych. ' +
+      'PANEL=true wymaga DB_ENABLED=true, panel wymienia dane z workerem przez baze danych. ' +
         'Ustaw DB_ENABLED=true i uzupelnij DB_HOST/DB_USER/DB_PASSWORD/DB_NAME.',
     );
   }

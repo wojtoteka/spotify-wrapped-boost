@@ -1,7 +1,7 @@
 /**
  * Uruchomienie przegladarki dla web playera Spotify.
  *
- * WAZNE — dlaczego prawdziwy Chrome, a nie Chromium z Playwrighta:
+ * WAZNE, dlaczego prawdziwy Chrome, a nie Chromium z Playwrighta:
  * Spotify odtwarza muzyke przez EME/Widevine (DRM). Otwarty Chromium nie zawiera
  * modulu Widevine, wiec odtwarzanie nigdy nie ruszy. Uzywamy zainstalowanego
  * w systemie google-chrome-stable (channel: chrome) i dlatego zaleznoscia jest
@@ -54,7 +54,7 @@ function buildArgs(env: Env): string[] {
 
 /**
  * Startuje trwaly profil przegladarki.
- * Profil na dysku sprawia, ze ciasteczka sesji przezywaja restart procesu —
+ * Profil na dysku sprawia, ze ciasteczka sesji przezywaja restart procesu -
  * bez tego kod OTP bylby potrzebny po kazdym uruchomieniu.
  */
 export async function launchBrowser(env: Env, log: Logger): Promise<BrowserSession> {
@@ -72,7 +72,7 @@ export async function launchBrowser(env: Env, log: Logger): Promise<BrowserSessi
     // usuwamy pasek informujacy o sterowaniu przez automat
     ignoreDefaultArgs: ['--enable-automation'],
     viewport: { width: 1440, height: 900 },
-    // wymuszenie angielskiego UI — dzieki temu selektory tekstowe sa przewidywalne
+    // wymuszenie angielskiego UI, dzieki temu selektory tekstowe sa przewidywalne
     locale: 'en-US',
     timezoneId: env.TZ,
     slowMo: env.SLOW_MO_MS || undefined,
@@ -87,7 +87,7 @@ export async function launchBrowser(env: Env, log: Logger): Promise<BrowserSessi
     Object.defineProperty(navigator, 'webdriver', { get: () => false });
   });
 
-  // profil trwaly startuje z jedna otwarta karta — korzystamy z niej
+  // profil trwaly startuje z jedna otwarta karta, korzystamy z niej
   const page = context.pages()[0] ?? (await context.newPage());
 
   let closed = false;

@@ -10,9 +10,9 @@ import { formatDateTime, minutesToHours, minutesToHuman } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
-/** Minuty od polnocy na zapis HH:MM — okno ciszy trzymane jest w minutach. */
+/** Minuty od polnocy na zapis HH:MM, okno ciszy trzymane jest w minutach. */
 function minuteToClock(minute: number | null): string {
-  if (minute === null) return '—';
+  if (minute === null) return '-';
   const normalized = ((minute % 1440) + 1440) % 1440;
   const h = String(Math.floor(normalized / 60)).padStart(2, '0');
   const m = String(normalized % 60).padStart(2, '0');
@@ -54,17 +54,20 @@ export default async function DashboardPage() {
   return (
     <>
       <div className="card-head">
-        <h1>Pulpit</h1>
+        <div>
+          <p className="eyebrow">na zywo</p>
+          <h1>Pulpit</h1>
+        </div>
         <p>
-          cisza nocna wg .env: {panelEnv.quietStart}–{panelEnv.quietEnd}
+          cisza nocna wg .env: {panelEnv.quietStart}-{panelEnv.quietEnd}
           {state?.quietStartMinute != null &&
-            ` · dzis wylosowano ${minuteToClock(state.quietStartMinute)}–${minuteToClock(state.quietEndMinute)}`}
+            ` · dzis wylosowano ${minuteToClock(state.quietStartMinute)}-${minuteToClock(state.quietEndMinute)}`}
         </p>
       </div>
 
       <LiveStatus initial={{ status, control }} />
 
-      <div className="grid grid-4" style={{ marginBottom: 'var(--space-4)' }}>
+      <div className="rail">
         <div className="tile">
           <div className="tile-label">Dzisiaj</div>
           <div className="tile-value">{minutesToHours(totals.minutesToday)} h</div>
@@ -87,7 +90,7 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <div className="card">
+      <div className="card card--table">
         <div className="card-head">
           <h2>Ostatnie sesje</h2>
           <p>
@@ -119,7 +122,7 @@ export default async function DashboardPage() {
                   <tr key={session.id}>
                     <td className="mono">{formatDateTime(session.startedAt)}</td>
                     <td>{session.playlistName}</td>
-                    <td className="muted">{session.deviceName || '—'}</td>
+                    <td className="muted">{session.deviceName || '-'}</td>
                     <td className="num">{minutesToHuman(session.minutes)}</td>
                     <td className="num">{session.skips}</td>
                     <td className="num">{session.seeks}</td>
@@ -158,13 +161,13 @@ export default async function DashboardPage() {
             <div className="tile">
               <div className="tile-label">Cisza dzis</div>
               <div className="tile-value" style={{ fontSize: 16 }}>
-                {minuteToClock(state.quietStartMinute)}–{minuteToClock(state.quietEndMinute)}
+                {minuteToClock(state.quietStartMinute)}-{minuteToClock(state.quietEndMinute)}
               </div>
             </div>
             <div className="tile">
               <div className="tile-label">Ostatnio grane</div>
               <div className="tile-note mono" style={{ marginTop: 4 }}>
-                {state.recentPlaylistIds.slice(0, 3).join('\n') || '—'}
+                {state.recentPlaylistIds.slice(0, 3).join('\n') || '-'}
               </div>
             </div>
           </div>

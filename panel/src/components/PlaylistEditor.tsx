@@ -84,7 +84,7 @@ export function PlaylistEditor({ initial }: { initial: PlaylistView[] }) {
         if (body.playlists) setRows(body.playlists);
         setMessage({
           tone: 'good',
-          text: 'Zapisano. Worker wczyta nowa liste w ciagu 10 sekund — biezaca sesja dogra do konca.',
+          text: 'Zapisano. Worker wczyta nowa liste w ciagu 10 sekund, biezaca sesja dogra do konca.',
         });
       }
     } catch (err) {
@@ -100,7 +100,7 @@ export function PlaylistEditor({ initial }: { initial: PlaylistView[] }) {
 
       {Math.abs(declaredTotal - 100) > 0.01 && (
         <div className="note note-warn">
-          Podane szanse sumuja sie do {declaredTotal}%, a nie do 100%. To nie jest blad — program
+          Podane szanse sumuja sie do {declaredTotal}%, a nie do 100%. To nie jest blad, program
           przelicza je proporcjonalnie. Kolumna &bdquo;realnie&rdquo; pokazuje faktyczny udzial.
         </div>
       )}
@@ -180,7 +180,7 @@ export function PlaylistEditor({ initial }: { initial: PlaylistView[] }) {
                       type="number"
                       aria-label="Minimalna dlugosc sesji"
                       min={1}
-                      placeholder="—"
+                      placeholder="-"
                       value={row.minMinutes ?? ''}
                       onChange={(event) =>
                         update(index, {
@@ -194,7 +194,7 @@ export function PlaylistEditor({ initial }: { initial: PlaylistView[] }) {
                       type="number"
                       aria-label="Maksymalna dlugosc sesji"
                       min={1}
-                      placeholder="—"
+                      placeholder="-"
                       value={row.maxMinutes ?? ''}
                       onChange={(event) =>
                         update(index, {
@@ -220,7 +220,7 @@ export function PlaylistEditor({ initial }: { initial: PlaylistView[] }) {
         </table>
       </div>
 
-      <div className="button-row" style={{ marginTop: 'var(--space-4)' }}>
+      <div className="button-row" style={{ marginTop: '16px' }}>
         <button type="button" onClick={() => setRows((current) => [...current, blankRow()])}>
           Dodaj playliste
         </button>

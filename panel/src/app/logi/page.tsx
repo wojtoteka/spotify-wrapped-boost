@@ -31,7 +31,10 @@ export default async function LogsPage({
   return (
     <>
       <div className="card-head">
-        <h1>Logi</h1>
+        <div>
+          <p className="eyebrow">dziennik pracy</p>
+          <h1>Logi</h1>
+        </div>
         <p className="mono">
           {panelEnv.logFile}
           {size !== null ? ` · ${size} MB` : ' · brak pliku'}
@@ -39,7 +42,7 @@ export default async function LogsPage({
       </div>
 
       {!dbError && events.length > 0 && (
-        <div className="card">
+        <div className="card card--table">
           <div className="card-head">
             <h2>Zdarzenia z bazy</h2>
             <p>starty, przerwy, konflikty urzadzen i bledy</p>
@@ -70,7 +73,7 @@ export default async function LogsPage({
         </div>
       )}
 
-      <div className="card">
+      <div className="card card--table">
         <div className="card-head">
           <h2>Plik logu</h2>
           <nav className="button-row">
@@ -79,9 +82,7 @@ export default async function LogsPage({
                 key={option}
                 href={`/logi?poziom=${option}`}
                 className="button"
-                style={
-                  option === level ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : undefined
-                }
+                aria-current={option === level ? 'page' : undefined}
               >
                 {option}
               </a>
@@ -97,7 +98,7 @@ export default async function LogsPage({
           <div className="log-list">
             {filtered.map((line, index) => (
               <div className="log-line" key={index}>
-                <span className="log-time">{line.time || '—'}</span>
+                <span className="log-time">{line.time || '-'}</span>
                 <span className={`log-level log-level-${line.level}`}>{line.level}</span>
                 <span className="log-scope">{line.scope}</span>
                 <span>{line.message}</span>
@@ -108,7 +109,7 @@ export default async function LogsPage({
       </div>
 
       <div className="note">
-        Pokazywanych jest do 400 ostatnich linii z konca pliku — plik logu nigdy nie jest wczytywany
+        Pokazywanych jest do 400 ostatnich linii z konca pliku, plik logu nigdy nie jest wczytywany
         w calosci. Przy dlugiej pracy warto podpiac logrotate albo ustawic LOG_LEVEL=warn.
       </div>
     </>

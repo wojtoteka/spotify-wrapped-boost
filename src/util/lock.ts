@@ -42,7 +42,7 @@ export function acquireLock(lockFile: string): InstanceLock {
           `Zatrzymaj ja albo usun plik blokady: ${lockFile}`,
       );
     }
-    // osierocony plik po ubitym procesie — mozna nadpisac
+    // osierocony plik po ubitym procesie, mozna nadpisac
     rmSync(lockFile, { force: true });
   }
 

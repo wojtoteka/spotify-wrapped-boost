@@ -1,7 +1,7 @@
 /**
  * Pula polaczen do MySQL/MariaDB.
  *
- * Worker moze dzialac calkiem bez bazy (DB_ENABLED=false i PANEL=false) —
+ * Worker moze dzialac calkiem bez bazy (DB_ENABLED=false i PANEL=false) -
  * wtedy ten modul nie jest w ogole dotykany. Gdy panel jest wlaczony,
  * baza staje sie obowiazkowa, bo to przez nia panel rozmawia z workerem.
  */
@@ -29,14 +29,14 @@ export function getPool(env: Env): Pool {
     timezone: 'local',
     dateStrings: false,
     // zapytania sa budowane wylacznie z parametrow, wiec wielokrotne wyrazenia
-    // nie sa potrzebne — wylaczenie ich zmniejsza pole do naduzyc
+    // nie sa potrzebne, wylaczenie ich zmniejsza pole do naduzyc
     multipleStatements: false,
   });
 
   return pool;
 }
 
-/** Zamyka pule — wolane przy zamykaniu procesu. */
+/** Zamyka pule, wolane przy zamykaniu procesu. */
 export async function closePool(): Promise<void> {
   if (!pool) return;
   const current = pool;

@@ -4,7 +4,7 @@
  * Sedno realizmu siedzi w losowosci granic. Gdyby program codziennie milkl
  * o 01:30 i budzil sie o 08:20 co do minuty, wzorzec bylby widoczny golym okiem
  * w kazdym raporcie. Dlatego granice sa co dnia przesuwane o losowa wartosc
- * i utrwalane w stanie — zeby restart procesu w srodku nocy nie wylosowal
+ * i utrwalane w stanie, zeby restart procesu w srodku nocy nie wylosowal
  * ich po raz drugi i nie obudzil programu za wczesnie.
  */
 import type { Env } from '../config/env.js';
@@ -66,7 +66,7 @@ export interface BreakPlan {
 
 /**
  * Dobiera dlugosc przerwy po sesji.
- * Co LONG_BREAK_EVERY_SESSIONS sesji wypada przerwa dluga — to odpowiednik
+ * Co LONG_BREAK_EVERY_SESSIONS sesji wypada przerwa dluga, to odpowiednik
  * wyjscia z domu albo przerwy na obiad. Bez niej doba skladalaby sie
  * z rownych klockow po kilkadziesiat minut, co jest wzorcem maszyny.
  */
@@ -83,7 +83,7 @@ export function planBreak(env: Env, sessionsToday: number): BreakPlan {
 
 /**
  * Przycina dlugosc sesji do limitu dobowego.
- * Zwraca 0, gdy nie ma juz sensu zaczynac (mniej niz 5 minut budzetu) —
+ * Zwraca 0, gdy nie ma juz sensu zaczynac (mniej niz 5 minut budzetu) -
  * krotsze odtworzenia i tak nie licza sie w statystykach Spotify.
  */
 export function clampSessionToBudget(sessionMinutes: number, remainingMinutes: number): number {
@@ -91,7 +91,7 @@ export function clampSessionToBudget(sessionMinutes: number, remainingMinutes: n
   return Math.min(sessionMinutes, Math.floor(remainingMinutes));
 }
 
-/** Czas w ms do konca podanej liczby minut — skrot dla czytelnosci wywolan. */
+/** Czas w ms do konca podanej liczby minut, skrot dla czytelnosci wywolan. */
 export function minutesToMs(minutes: number): number {
   return minutes * MINUTE;
 }

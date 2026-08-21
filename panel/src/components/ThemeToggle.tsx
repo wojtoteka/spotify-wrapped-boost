@@ -6,7 +6,7 @@ type Theme = 'light' | 'dark' | 'system';
 
 /**
  * Przelacznik motywu. Trzy stany, bo "jak system" to osobny wybor,
- * a nie brak wyboru — inaczej nie da sie wrocic do ustawienia systemowego.
+ * a nie brak wyboru, inaczej nie da sie wrocic do ustawienia systemowego.
  */
 export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>('system');

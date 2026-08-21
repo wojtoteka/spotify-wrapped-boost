@@ -1,14 +1,14 @@
 /**
- * Orkiestrator — glowna petla programu.
+ * Orkiestrator, glowna petla programu.
  *
  * Jeden obieg petli to jedna decyzja: czy wolno teraz grac, a jesli tak,
  * to co i jak dlugo. Kolejnosc bramek jest istotna i celowa:
  *
- *   1. pauza z panelu        — czlowiek ma zawsze pierwszenstwo,
- *   2. godziny ciszy         — nikt nie slucha 24 h na dobe,
- *   3. limit dobowy          — twardy sufit minut,
- *   4. inne urzadzenie konta — jesli wlasciciel sam czegos slucha, ustepujemy,
- *   5. sesja + przerwa       — wlasciwe odtwarzanie.
+ *   1. pauza z panelu      , czlowiek ma zawsze pierwszenstwo,
+ *   2. godziny ciszy       , nikt nie slucha 24 h na dobe,
+ *   3. limit dobowy        , twardy sufit minut,
+ *   4. inne urzadzenie konta, jesli wlasciciel sam czegos slucha, ustepujemy,
+ *   5. sesja + przerwa     , wlasciwe odtwarzanie.
  *
  * Bledy nie koncza procesu: kazdy obieg jest osobno chroniony, a po serii
  * niepowodzen orkiestrator przeladowuje przegladarke od zera.
@@ -69,7 +69,7 @@ export class Orchestrator {
   private player: SpotifyPlayer | null = null;
   private consecutiveFailures = 0;
 
-  /** Ostatnio opublikowana migawka — panel czyta ja z bazy. */
+  /** Ostatnio opublikowana migawka, panel czyta ja z bazy. */
   private snapshot: StatusSnapshot = {
     state: 'starting',
     detail: 'Uruchamianie',
@@ -95,7 +95,7 @@ export class Orchestrator {
 
   /**
    * Podmienia liste playlist bez restartu procesu.
-   * Wolane, gdy panel zapisze nowe music.json — zmiana wchodzi w zycie
+   * Wolane, gdy panel zapisze nowe music.json, zmiana wchodzi w zycie
    * przy nastepnym losowaniu, biezaca sesja gra do konca.
    */
   reloadPlaylists(playlists: Playlist[]): void {
@@ -166,14 +166,14 @@ export class Orchestrator {
 
     const detail = until
       ? `Wstrzymane z panelu do ${until.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}` +
-        (control.reason ? ` — ${control.reason}` : '')
-      : `Wstrzymane z panelu bezterminowo` + (control.reason ? ` — ${control.reason}` : '');
+        (control.reason ? `, ${control.reason}` : '')
+      : `Wstrzymane z panelu bezterminowo` + (control.reason ? `, ${control.reason}` : '');
 
     this.log.info(detail);
     await this.player?.pause();
     await this.setPhase('paused_manual', detail, until);
 
-    // czekamy do konca pauzy albo do najblizszego odpytania sterowania —
+    // czekamy do konca pauzy albo do najblizszego odpytania sterowania -
     // dzieki temu wznowienie z panelu dziala niemal natychmiast
     const pollMs = this.env.CONTROL_POLL_SECONDS * SECOND;
     const waitMs = until ? Math.min(until.getTime() - Date.now(), pollMs) : pollMs;
@@ -187,7 +187,7 @@ export class Orchestrator {
     if (!isQuietNow(window)) return false;
 
     const wakeAt = quietEndsAt(window);
-    const detail = `Cisza nocna (${describeQuietWindow(window)}) — start za ${formatDuration(wakeAt - Date.now())}`;
+    const detail = `Cisza nocna (${describeQuietWindow(window)}), start za ${formatDuration(wakeAt - Date.now())}`;
 
     this.log.info(detail);
     await this.player?.pause();
@@ -210,7 +210,7 @@ export class Orchestrator {
     const resetAt = nextMidnight();
     const detail =
       `Limit dobowy wyczerpany (${Math.round(this.state.current.listenedMinutesToday)}/` +
-      `${this.env.DAILY_MAX_LISTEN_MINUTES} min) — reset o polnocy`;
+      `${this.env.DAILY_MAX_LISTEN_MINUTES} min), reset o polnocy`;
 
     this.log.info(detail);
     await this.player?.pause();
@@ -225,7 +225,7 @@ export class Orchestrator {
   /**
    * Ustepowanie miejsca wlascicielowi konta.
    * Gdy Spotify raportuje odtwarzanie na innym sprzecie, program nie przejmuje
-   * sterowania — czeka i sprawdza ponownie co YIELD_RECHECK_MINUTES.
+   * sterowania, czeka i sprawdza ponownie co YIELD_RECHECK_MINUTES.
    */
   private async handleForeignDevice(player: SpotifyPlayer): Promise<boolean> {
     if (!this.env.YIELD_ON_FOREIGN_DEVICE) return false;
@@ -234,7 +234,7 @@ export class Orchestrator {
     if (!device) return false;
 
     const recheckMs = this.env.YIELD_RECHECK_MINUTES * MINUTE;
-    const detail = `Konto gra na innym urzadzeniu (${device}) — ustepuje, sprawdzam ponownie za ${this.env.YIELD_RECHECK_MINUTES} min`;
+    const detail = `Konto gra na innym urzadzeniu (${device}), ustepuje, sprawdzam ponownie za ${this.env.YIELD_RECHECK_MINUTES} min`;
 
     this.log.warn(detail);
     await this.setPhase('yielding_device', detail, new Date(Date.now() + recheckMs));
@@ -255,7 +255,7 @@ export class Orchestrator {
     while (Date.now() < deadline && !this.signal.aborted) {
       await sleep(Math.min(pollMs, deadline - Date.now()), this.signal);
 
-      // panel moze zazadac natychmiastowego wznowienia — wtedy przerywamy sen
+      // panel moze zazadac natychmiastowego wznowienia, wtedy przerywamy sen
       const control = await this.recorder.readControl();
       if (control.mode === 'run' && this.snapshot.state === 'paused_manual') return;
     }
@@ -298,7 +298,7 @@ export class Orchestrator {
     );
     await this.publish({
       state: 'playing',
-      detail: `Odtwarzanie — koniec sesji za ${formatDuration(endsAt - Date.now())}`,
+      detail: `Odtwarzanie, koniec sesji za ${formatDuration(endsAt - Date.now())}`,
       playlistName: playlist.name,
       deviceName: persona.name,
       phaseEndsAt: new Date(endsAt),
@@ -331,7 +331,7 @@ export class Orchestrator {
         const seconds = waitMs / SECOND;
         counters.playedSeconds += seconds;
         trackSeconds += seconds;
-        // licznik dobowy aktualizujemy na biezaco — awaria w polowie sesji
+        // licznik dobowy aktualizujemy na biezaco, awaria w polowie sesji
         // nie moze skasowac calego dorobku minut
         this.state.addListenedMinutes(seconds / 60);
         failedResumes = 0;
@@ -339,13 +339,13 @@ export class Orchestrator {
         // najpierw sprawdzamy, czy to nie wlasciciel konta przejal odtwarzanie
         const foreign = await player.detectForeignDevice();
         if (foreign) {
-          this.log.warn(`Przerywam sesje — konto gra na "${foreign}"`);
+          this.log.warn(`Przerywam sesje, konto gra na "${foreign}"`);
           endReason = 'device_conflict';
           break;
         }
 
         counters.recoveries += 1;
-        this.log.warn('Odtwarzanie stanelo — probuje wznowic');
+        this.log.warn('Odtwarzanie stanelo, probuje wznowic');
         if (!(await player.resume())) {
           failedResumes += 1;
           if (failedResumes >= 3) {
@@ -389,7 +389,7 @@ export class Orchestrator {
 
       await this.publish({
         state: 'playing',
-        detail: `Odtwarzanie — koniec sesji za ${formatDuration(Math.max(0, endsAt - Date.now()))}`,
+        detail: `Odtwarzanie, koniec sesji za ${formatDuration(Math.max(0, endsAt - Date.now()))}`,
       });
     }
 
@@ -416,7 +416,7 @@ export class Orchestrator {
     this.log.info(`${label}: ${plan.minutes} min`);
     await this.setPhase(
       'break',
-      `${label} — powrot za ${formatDuration(endsAt - Date.now())}`,
+      `${label}, powrot za ${formatDuration(endsAt - Date.now())}`,
       new Date(endsAt),
     );
 
@@ -459,7 +459,7 @@ export class Orchestrator {
 
   /**
    * Petla nadrzedna z odzyskiwaniem po bledach.
-   * Konczy sie dopiero po przerwaniu sygnalem — kazdy inny problem
+   * Konczy sie dopiero po przerwaniu sygnalem, kazdy inny problem
    * jest tu wylapywany, logowany i po chwili ponawiany.
    */
   async run(): Promise<void> {
@@ -492,21 +492,21 @@ export class Orchestrator {
         await this.recorder.logEvent('error', 'cycle_error', message);
         await this.setPhase('error', `Blad: ${message}`.slice(0, 250));
 
-        // przegladarka po bledzie bywa w stanie nie do odratowania —
+        // przegladarka po bledzie bywa w stanie nie do odratowania -
         // taniej jest ja wymienic niz zgadywac, co dokladnie sie zepsulo
         await this.teardownBrowser();
 
         if (this.consecutiveFailures >= this.env.MAX_CONSECUTIVE_FAILURES) {
           const cooldown = this.env.FAILURE_COOLDOWN_MINUTES;
-          this.log.error(`Seria bledow — pauza ${cooldown} min przed kolejna proba`);
+          this.log.error(`Seria bledow, pauza ${cooldown} min przed kolejna proba`);
           await this.recorder.logEvent(
             'error',
             'cooldown',
-            `Seria ${this.consecutiveFailures} bledow — przerwa ${cooldown} min`,
+            `Seria ${this.consecutiveFailures} bledow, przerwa ${cooldown} min`,
           );
           await this.setPhase(
             'error',
-            `Seria bledow — kolejna proba za ${cooldown} min`,
+            `Seria bledow, kolejna proba za ${cooldown} min`,
             new Date(Date.now() + cooldown * MINUTE),
           );
           await sleep(cooldown * MINUTE, this.signal);

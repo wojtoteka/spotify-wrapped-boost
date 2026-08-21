@@ -20,7 +20,10 @@ export default async function PlaylistsPage() {
   return (
     <>
       <div className="card-head">
-        <h1>Playlisty</h1>
+        <div>
+          <p className="eyebrow">co i jak czesto gra</p>
+          <h1>Playlisty</h1>
+        </div>
         <p className="mono">{panelEnv.musicFile}</p>
       </div>
 
@@ -45,7 +48,7 @@ export default async function PlaylistsPage() {
 
       <div className="note">
         Zapis nadpisuje music.json i odklada kopie zapasowa jako music.json.bak. Worker sprawdza
-        czas modyfikacji pliku co 10 sekund i przeladowuje liste bez restartu — sesja grajaca
+        czas modyfikacji pliku co 10 sekund i przeladowuje liste bez restartu, sesja grajaca
         w danym momencie dobiega konca na starych ustawieniach.
       </div>
     </>

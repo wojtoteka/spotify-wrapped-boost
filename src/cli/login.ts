@@ -1,5 +1,5 @@
 /**
- * npm run login — jednorazowe zalogowanie i zapisanie sesji w profilu.
+ * npm run login, jednorazowe zalogowanie i zapisanie sesji w profilu.
  *
  * Warto uruchomic to raz, zanim worker pojdzie pod PM2: tutaj terminal jest
  * interaktywny, wiec kod z e-maila wpisuje sie normalnie z klawiatury.

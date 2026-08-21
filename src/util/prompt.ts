@@ -39,11 +39,11 @@ async function watchOtpFile(
     if (existsSync(otpFile)) {
       try {
         const code = normalizeCode(readFileSync(otpFile, 'utf8'));
-        // plik kasujemy zawsze — zeby stary kod nie zostal uzyty ponownie
+        // plik kasujemy zawsze, zeby stary kod nie zostal uzyty ponownie
         rmSync(otpFile, { force: true });
         if (code.length >= 4) return code;
       } catch {
-        // plik mogl byc w trakcie zapisu — sprobujemy przy kolejnym obiegu
+        // plik mogl byc w trakcie zapisu, sprobujemy przy kolejnym obiegu
       }
     }
     await sleep(2_000, signal);
@@ -94,7 +94,7 @@ export async function requestOtp(request: OtpRequest): Promise<string> {
   const minutes = Math.round(timeoutMs / 60_000);
 
   log.warn('Spotify wyslal jednorazowy kod na Twoj adres e-mail.');
-  log.warn(`Podaj go w ciagu ${minutes} min — jednym z dwoch sposobow:`);
+  log.warn(`Podaj go w ciagu ${minutes} min, jednym z dwoch sposobow:`);
   log.warn(`  1) wpisz kod tutaj w terminalu (dziala tylko z podlaczona konsola)`);
   log.warn(`  2) zapisz go do pliku:  echo 123456 > ${otpFile}`);
 

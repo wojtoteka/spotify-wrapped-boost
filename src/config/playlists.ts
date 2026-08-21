@@ -1,7 +1,7 @@
 /**
  * Wczytanie i walidacja music.json.
  *
- * Uzytkownik podaje szanse w procentach. Nie musza sumowac sie do 100 —
+ * Uzytkownik podaje szanse w procentach. Nie musza sumowac sie do 100 -
  * program normalizuje je do wag sumujacych sie do 1, a w logu pokazuje
  * realny udzial procentowy, zeby nie bylo niespodzianek.
  */

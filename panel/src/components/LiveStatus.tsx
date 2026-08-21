@@ -16,7 +16,7 @@ interface Payload {
   control: Control;
 }
 
-/** Gotowe dlugosci pauzy — reszta idzie przez pole "wlasny czas". */
+/** Gotowe dlugosci pauzy, reszta idzie przez pole "wlasny czas". */
 const PRESETS = [
   { minutes: 5, label: '5 min' },
   { minutes: 10, label: '10 min' },
@@ -37,7 +37,7 @@ export function LiveStatus({ initial }: { initial: Payload }) {
       if (!response.ok) return;
       setData((await response.json()) as Payload);
     } catch {
-      // chwilowy brak odpowiedzi nie jest powodem do straszenia uzytkownika —
+      // chwilowy brak odpowiedzi nie jest powodem do straszenia uzytkownika -
       // kolejne odpytanie za pare sekund zwykle sie udaje
     }
   }, []);
@@ -92,7 +92,7 @@ export function LiveStatus({ initial }: { initial: Payload }) {
         </div>
       )}
 
-      <div className="card">
+      <div className={`card card--status card--tone-${tone}`}>
         <div className="card-head">
           <h2>Stan aplikacji</h2>
           <p>{status ? `odswiezono ${formatDateTime(status.updatedAt)}` : 'brak danych'}</p>
@@ -114,11 +114,11 @@ export function LiveStatus({ initial }: { initial: Payload }) {
         )}
 
         {control.active && (
-          <div className="note note-warn" style={{ marginTop: 'var(--space-3)', marginBottom: 0 }}>
+          <div className="note note-warn" style={{ marginTop: '12px', marginBottom: 0 }}>
             Wstrzymane recznie
             {control.pausedUntil
               ? ` do ${formatDateTime(control.pausedUntil)} (${countdown(control.pausedUntil)})`
-              : ' bezterminowo — do recznego wznowienia'}
+              : ' bezterminowo, do recznego wznowienia'}
             {control.reason ? `\nPowod: ${control.reason}` : ''}
             {control.updatedBy ? `\nUstawil: ${control.updatedBy}` : ''}
           </div>
@@ -136,8 +136,8 @@ export function LiveStatus({ initial }: { initial: Payload }) {
         )}
 
         {status && (
-          <div style={{ marginTop: 'var(--space-4)' }}>
-            <div className="tile-label">
+          <div style={{ marginTop: '16px' }}>
+            <div className="status-detail" style={{ marginTop: 0 }}>
               Dzisiaj: {minutesToHuman(status.listenedTodayMinutes)} z{' '}
               {minutesToHuman(status.dailyLimitMinutes)} ({status.sessionsToday}{' '}
               {status.sessionsToday === 1 ? 'sesja' : 'sesji'})
@@ -157,7 +157,7 @@ export function LiveStatus({ initial }: { initial: Payload }) {
 
         {error && <div className="note note-bad">{error}</div>}
 
-        <div className="field-row" style={{ marginBottom: 'var(--space-3)' }}>
+        <div className="field-row" style={{ marginBottom: '12px' }}>
           <div className="field" style={{ flex: '1 1 100%' }}>
             <label htmlFor="pause-reason">Powod (nieobowiazkowy, zapisywany w historii)</label>
             <input
@@ -192,7 +192,7 @@ export function LiveStatus({ initial }: { initial: Payload }) {
           </button>
         </div>
 
-        <div className="field-row" style={{ marginTop: 'var(--space-3)' }}>
+        <div className="field-row" style={{ marginTop: '12px' }}>
           <div className="field" style={{ maxWidth: 160 }}>
             <label htmlFor="custom-minutes">Wlasny czas (minuty)</label>
             <input
@@ -214,7 +214,7 @@ export function LiveStatus({ initial }: { initial: Payload }) {
           </button>
         </div>
 
-        <div className="button-row" style={{ marginTop: 'var(--space-4)' }}>
+        <div className="button-row" style={{ marginTop: '16px' }}>
           <button
             type="button"
             className="primary"
@@ -226,7 +226,7 @@ export function LiveStatus({ initial }: { initial: Payload }) {
           <span className="faint">
             {control.active
               ? 'Wznowienie przerywa pauze niezaleznie od pozostalego czasu.'
-              : 'Aplikacja pracuje — nie ma czego wznawiac.'}
+              : 'Aplikacja pracuje, nie ma czego wznawiac.'}
           </span>
         </div>
       </div>

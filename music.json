@@ -1,5 +1,5 @@
 {
-  "_opis": "chance = procentowa szansa wylosowania playlisty. Wartosci nie musza sumowac sie do 100 — program je znormalizuje. enabled=false wylacza playliste bez kasowania wpisu. minMinutes/maxMinutes (opcjonalne) nadpisuja globalna dlugosc sesji dla tej playlisty.",
+  "_opis": "chance = procentowa szansa wylosowania playlisty. Wartosci nie musza sumowac sie do 100, program je znormalizuje. enabled=false wylacza playliste bez kasowania wpisu. minMinutes/maxMinutes (opcjonalne) nadpisuja globalna dlugosc sesji dla tej playlisty.",
   "playlists": [
     {
       "name": "Spotify mix #1",

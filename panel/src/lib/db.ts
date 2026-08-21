@@ -16,7 +16,7 @@ declare global {
 
 /**
  * Pula trzymana na globalu, bo Next w trybie deweloperskim przeladowuje moduly
- * przy kazdej zmianie — bez tego po kilku zapisach skonczylyby sie polaczenia.
+ * przy kazdej zmianie, bez tego po kilku zapisach skonczylyby sie polaczenia.
  */
 export function db(): Pool {
   if (!globalThis.__panelPool) {
@@ -60,7 +60,7 @@ export async function execute(sql: string, params: SqlParam[] = []): Promise<voi
   await db().execute(sql, params);
 }
 
-/** Czy baza w ogole odpowiada — uzywane do komunikatu na stronie. */
+/** Czy baza w ogole odpowiada, uzywane do komunikatu na stronie. */
 export async function databaseReachable(): Promise<string | null> {
   try {
     await query('SELECT 1 AS ok');

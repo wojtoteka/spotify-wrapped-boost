@@ -2,7 +2,7 @@
  * Logowanie do Spotify.
  *
  * Sciezka domyslna to logowanie kodem jednorazowym (OTP) wysylanym na e-mail
- * podany w .env — tak, jak Spotify obsluguje dzis konta bez hasla. Jesli
+ * podany w .env, tak, jak Spotify obsluguje dzis konta bez hasla. Jesli
  * w .env ustawiono SPOTIFY_PASSWORD, program probuje najpierw hasla.
  *
  * Dzieki trwalemu profilowi przegladarki kod jest potrzebny tylko przy
@@ -51,7 +51,7 @@ async function fillOtpCode(page: Page, code: string, log: Logger): Promise<void>
 
 /** Wypelnia haslo i zatwierdza formularz. */
 async function fillPassword(page: Page, password: string, log: Logger): Promise<boolean> {
-  // Spotify moze domyslnie proponowac kod — trzeba przelaczyc na haslo
+  // Spotify moze domyslnie proponowac kod, trzeba przelaczyc na haslo
   if (!(await isAnyVisible(page, SELECTORS.loginPassword, 3_000))) {
     await clickFirst(page, SELECTORS.passwordOption, 4_000);
   }
@@ -68,7 +68,7 @@ async function fillPassword(page: Page, password: string, log: Logger): Promise<
 
 /**
  * Doprowadza karte do stanu zalogowanego.
- * Rzuca AuthError, gdy sie nie uda — wywolujacy decyduje o ponowieniu.
+ * Rzuca AuthError, gdy sie nie uda, wywolujacy decyduje o ponowieniu.
  */
 export async function ensureLoggedIn(
   page: Page,
@@ -81,11 +81,11 @@ export async function ensureLoggedIn(
   await dismissOverlays(page);
 
   if (await isLoggedIn(page)) {
-    log.info('Sesja z profilu przegladarki jest wazna — logowanie pominiete');
+    log.info('Sesja z profilu przegladarki jest wazna, logowanie pominiete');
     return;
   }
 
-  log.warn('Brak aktywnej sesji — rozpoczynam logowanie');
+  log.warn('Brak aktywnej sesji, rozpoczynam logowanie');
 
   // przejscie do formularza: przyciskiem albo bezposrednio adresem
   if (!(await clickFirst(page, SELECTORS.loginEntry, 5_000))) {
@@ -110,7 +110,7 @@ export async function ensureLoggedIn(
     try {
       await remember.check({ timeout: 2_000 });
     } catch {
-      // checkbox bywa ozdobnym elementem — brak mozliwosci zaznaczenia nie blokuje logowania
+      // checkbox bywa ozdobnym elementem, brak mozliwosci zaznaczenia nie blokuje logowania
     }
   }
 
@@ -123,7 +123,7 @@ export async function ensureLoggedIn(
 
   if (env.SPOTIFY_PASSWORD) {
     authenticated = await fillPassword(page, env.SPOTIFY_PASSWORD, log);
-    if (!authenticated) log.warn('Logowanie haslem niedostepne — przechodze na kod z e-maila');
+    if (!authenticated) log.warn('Logowanie haslem niedostepne, przechodze na kod z e-maila');
   }
 
   if (!authenticated) {
@@ -140,7 +140,7 @@ export async function ensureLoggedIn(
     await fillOtpCode(page, code, log);
   }
 
-  // po zatwierdzeniu Spotify przekierowuje na web playera — dajemy na to czas
+  // po zatwierdzeniu Spotify przekierowuje na web playera, dajemy na to czas
   for (let attempt = 0; attempt < 4; attempt++) {
     if (signal?.aborted) throw new AuthError('Logowanie przerwane');
     await sleep(4_000, signal);

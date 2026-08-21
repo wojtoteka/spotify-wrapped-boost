@@ -5,7 +5,7 @@ import { dirname } from 'node:path';
 const panelRoot = dirname(fileURLToPath(import.meta.url));
 
 /**
- * Panel jest narzedziem wewnetrznym, nie strona publiczna — stad wylaczone
+ * Panel jest narzedziem wewnetrznym, nie strona publiczna, stad wylaczone
  * naglowki reklamujace Next i zaostrzone naglowki bezpieczenstwa.
  *
  * `serverExternalPackages` trzyma sterownik MySQL i bcrypt poza bundlem

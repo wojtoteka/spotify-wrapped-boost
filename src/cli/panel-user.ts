@@ -2,7 +2,7 @@
  * npm run panel:user -- <e-mail> <haslo>
  *
  * Zaklada albo aktualizuje konto do panelu. Haslo trafia do bazy wylacznie
- * jako skrot bcrypt — w tabeli nie ma miejsca na haslo jawne.
+ * jako skrot bcrypt, w tabeli nie ma miejsca na haslo jawne.
  */
 import bcrypt from 'bcryptjs';
 import { ConfigError, loadEnv } from '../config/env.js';
@@ -35,7 +35,7 @@ async function main(): Promise<void> {
   }
 
   if (!env.DB_ENABLED) {
-    log.error('DB_ENABLED=false — panel wymaga bazy danych.');
+    log.error('DB_ENABLED=false, panel wymaga bazy danych.');
     process.exit(2);
   }
 
@@ -44,7 +44,7 @@ async function main(): Promise<void> {
   try {
     await getPool(env).execute(
       `INSERT INTO panel_users (email, password_hash)
-       VALUES (?, ?)
+       VALUES (? ?)
        ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash)`,
       [email, hash],
     );

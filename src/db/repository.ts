@@ -2,8 +2,8 @@
  * Zapis historii odtwarzania i wymiana informacji z panelem.
  *
  * Dwie implementacje tego samego interfejsu:
- *   DbRecorder   — pelny zapis do MySQL/MariaDB (gdy DB_ENABLED lub PANEL),
- *   NullRecorder — wersja pusta, gdy program dziala samodzielnie.
+ *   DbRecorder , pelny zapis do MySQL/MariaDB (gdy DB_ENABLED lub PANEL),
+ *   NullRecorder, wersja pusta, gdy program dziala samodzielnie.
  * Dzieki temu orkiestrator nigdy nie sprawdza, czy baza jest wlaczona.
  *
  * ZASADA: zaden blad bazy nie moze zatrzymac odtwarzania. Wszystkie zapisy
@@ -42,7 +42,7 @@ export interface Recorder {
   close(): Promise<void>;
 }
 
-/** Wersja bez bazy — wszystko jest no-opem, sterowanie zawsze "run". */
+/** Wersja bez bazy, wszystko jest no-opem, sterowanie zawsze "run". */
 export class NullRecorder implements Recorder {
   async startSession(): Promise<number | null> {
     return null;
@@ -85,7 +85,7 @@ export class DbRecorder implements Recorder {
         const [result] = await getPool(this.env).execute<ResultSetHeader>(
           `INSERT INTO listening_sessions
              (playlist_id, playlist_name, device_name, device_kind, started_at)
-           VALUES (?, ?, ?, ?, NOW())`,
+           VALUES (? ? ? ? NOW())`,
           [input.playlistId, input.playlistName, input.deviceName, input.deviceKind],
         );
         return result.insertId;
@@ -106,8 +106,8 @@ export class DbRecorder implements Recorder {
       async () => {
         await getPool(this.env).execute(
           `UPDATE listening_sessions
-              SET ended_at = NOW(), played_seconds = ?, skips = ?, seeks = ?,
-                  micro_pauses = ?, recoveries = ?, end_reason = ?
+              SET ended_at = NOW(), played_seconds = ? skips = ? seeks = ?
+                  micro_pauses = ? recoveries = ? end_reason = ?
             WHERE id = ?`,
           [
             Math.round(counters.playedSeconds),
@@ -135,7 +135,7 @@ export class DbRecorder implements Recorder {
       async () => {
         await getPool(this.env).execute(
           `INSERT INTO track_plays (session_id, playlist_id, title, artist, started_at, played_seconds)
-           VALUES (?, ?, ?, ?, NOW(), ?)`,
+           VALUES (? ? ? ? NOW(), ?)`,
           [sessionId, playlistId, track.title.slice(0, 255), track.artist.slice(0, 255), Math.round(playedSeconds)],
         );
       },
@@ -149,10 +149,10 @@ export class DbRecorder implements Recorder {
       async () => {
         await getPool(this.env).execute(
           `UPDATE worker_status
-              SET state = ?, detail = ?, playlist_name = ?, device_name = ?,
-                  track_title = ?, track_artist = ?, phase_ends_at = ?,
-                  listened_today_minutes = ?, daily_limit_minutes = ?,
-                  sessions_today = ?, pid = ?, updated_at = NOW()
+              SET state = ? detail = ? playlist_name = ? device_name = ?
+                  track_title = ? track_artist = ? phase_ends_at = ?
+                  listened_today_minutes = ? daily_limit_minutes = ?
+                  sessions_today = ? pid = ? updated_at = NOW()
             WHERE id = 1`,
           [
             snapshot.state,
@@ -178,7 +178,7 @@ export class DbRecorder implements Recorder {
       'zapis zdarzenia',
       async () => {
         await getPool(this.env).execute(
-          `INSERT INTO events (level, kind, message) VALUES (?, ?, ?)`,
+          `INSERT INTO events (level, kind, message) VALUES (? ? ?)`,
           [level, kind.slice(0, 48), message.slice(0, 500)],
         );
       },
@@ -205,7 +205,7 @@ export class DbRecorder implements Recorder {
           updatedBy: String(row.updated_by ?? ''),
         } satisfies ControlState;
       },
-      // przy awarii bazy program gra dalej — brak lacznosci z panelem
+      // przy awarii bazy program gra dalej, brak lacznosci z panelem
       // nie jest powodem do zatrzymania odtwarzania
       fallback,
     );

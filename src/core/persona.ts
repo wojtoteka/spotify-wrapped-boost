@@ -1,8 +1,8 @@
 /**
- * Persony urzadzen — profile zachowan udajace rozne sprzety.
+ * Persony urzadzen, profile zachowan udajace rozne sprzety.
  *
  * UCZCIWA UWAGA TECHNICZNA:
- * Nazwy urzadzenia w Spotify Connect nie da sie podmienic z poziomu web playera —
+ * Nazwy urzadzenia w Spotify Connect nie da sie podmienic z poziomu web playera -
  * Spotify zawsze zaraportuje "Web Player (Chrome)". Persona nie klamie wiec
  * Spotify co do sprzetu; ksztaltuje natomiast SPOSOB sluchania, a to wlasnie
  * wzorzec zachowania (dlugosc sesji, czestosc pomijania, przewijanie, pora dnia)
@@ -17,7 +17,7 @@ import { chance, gaussianInt, pickWeighted, randomFloat } from '../util/random.j
 export interface DevicePersona {
   /** Nazwa pokazywana w panelu i zapisywana w historii. */
   name: string;
-  /** Typ sprzetu — wplywa na ikone i grupowanie statystyk. */
+  /** Typ sprzetu, wplywa na ikone i grupowanie statystyk. */
   kind: 'speaker' | 'headphones' | 'earbuds' | 'desktop' | 'phone' | 'tv';
   /** Waga losowania persony. */
   weight: number;
@@ -45,7 +45,7 @@ export const DEVICE_PERSONAS: DevicePersona[] = [
     name: 'Galaxy Buds2 Pro',
     kind: 'earbuds',
     weight: 22,
-    // sluchawki douszne to muzyka w ruchu — krotsze sesje, duzo przeskakiwania
+    // sluchawki douszne to muzyka w ruchu, krotsze sesje, duzo przeskakiwania
     sessionScale: 0.75,
     skipScale: 1.6,
     seekChance: 0.1,
@@ -77,7 +77,7 @@ export const DEVICE_PERSONAS: DevicePersona[] = [
     name: 'Sony WH-1000XM4',
     kind: 'headphones',
     weight: 14,
-    // sluchawki nauszne to sluchanie w skupieniu — dlugo i bez skakania
+    // sluchawki nauszne to sluchanie w skupieniu, dlugo i bez skakania
     sessionScale: 1.45,
     skipScale: 0.4,
     seekChance: 0.04,
@@ -119,7 +119,7 @@ export const DEVICE_PERSONAS: DevicePersona[] = [
 
 /**
  * Losuje persone na najblizsza sesje.
- * Sprzet pasujacy do aktualnej pory dnia dostaje potrojna wage — dzieki temu
+ * Sprzet pasujacy do aktualnej pory dnia dostaje potrojna wage, dzieki temu
  * o 8 rano czesciej wypadna sluchawki niz telewizor, tak jak u czlowieka.
  */
 export function pickPersona(now: Date = new Date()): DevicePersona {

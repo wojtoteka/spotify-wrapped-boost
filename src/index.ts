@@ -7,7 +7,7 @@
  * Filozofia obslugi awarii jest dwupoziomowa:
  *   * bledy przewidywalne (Spotify, siec, przegladarka) lapie orkiestrator
  *     i sam sie po nich podnosi, bez konczenia procesu,
- *   * bledy nieprzewidziane koncza proces kodem 1 — wtedy do gry wchodzi
+ *   * bledy nieprzewidziane koncza proces kodem 1, wtedy do gry wchodzi
  *     PM2 albo systemd i podnosi go od nowa. Proces, ktory nie wie,
  *     w jakim jest stanie, jest gorszy niz proces zrestartowany.
  */
@@ -29,7 +29,7 @@ async function main(): Promise<void> {
   const log = createLogger('app');
 
   log.info('='.repeat(72));
-  log.info('spotify-wrapped-auto — projekt edukacyjny');
+  log.info('spotify-wrapped-auto, projekt edukacyjny');
   log.info(`Strefa czasowa: ${env.TZ} | PID: ${process.pid}`);
   log.info('='.repeat(72));
 
@@ -48,11 +48,11 @@ async function main(): Promise<void> {
 
   const requestShutdown = (signalName: string): void => {
     if (shuttingDown) {
-      log.warn(`${signalName} ponownie — koncze natychmiast`);
+      log.warn(`${signalName} ponownie, koncze natychmiast`);
       process.exit(130);
     }
     shuttingDown = true;
-    log.info(`Odebrano ${signalName} — zamykam sie porzadnie`);
+    log.info(`Odebrano ${signalName}, zamykam sie porzadnie`);
     controller.abort();
   };
 
@@ -79,7 +79,7 @@ async function main(): Promise<void> {
     try {
       orchestrator.reloadPlaylists(loadPlaylists(env.MUSIC_FILE));
     } catch (err) {
-      log.error('Zmieniony music.json jest niepoprawny — zostaje przy poprzedniej wersji', err);
+      log.error('Zmieniony music.json jest niepoprawny, zostaje przy poprzedniej wersji', err);
     }
   });
 
@@ -96,12 +96,12 @@ async function main(): Promise<void> {
 // Bledy, ktorych nikt nie zlapal, sa powodem do restartu, nie do udawania,
 // ze wszystko jest w porzadku.
 process.on('uncaughtException', (err) => {
-  createLogger('fatal').error('Nieobsluzony wyjatek — koncze proces', err);
+  createLogger('fatal').error('Nieobsluzony wyjatek, koncze proces', err);
   process.exit(1);
 });
 
 process.on('unhandledRejection', (reason) => {
-  createLogger('fatal').error('Nieobsluzone odrzucenie obietnicy — koncze proces', reason);
+  createLogger('fatal').error('Nieobsluzone odrzucenie obietnicy, koncze proces', reason);
   process.exit(1);
 });
 
