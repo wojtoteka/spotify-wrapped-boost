@@ -103,6 +103,12 @@ w prawdziwym Chrome. Dlatego:
 - Chrome działa **normalnie, w oknie**, tyle że na wirtualnym ekranie Xvfb,
   którego nikt nie ogląda.
 
+Na Windowsie Xvfb nie istnieje, więc okno chowa sam program: przy
+`HIDE_BROWSER_WINDOW=true` (domyślnie) zjeżdża poza obszar monitorów i znika
+z paska zadań oraz z Alt+Tab. Okno dalej się renderuje - dlatego **nie** jest
+minimalizowane ani ukrywane przez `ShowWindow`, bo Chrome przestałby wtedy
+rysować klatki i interfejs web playera potrafiłby zamarznąć.
+
 ## Wymagania
 
 | Element | Wersja | Uwagi |
@@ -205,6 +211,7 @@ Szczegóły w rozdziale [Godziny pracy](#godziny-pracy).
 | Zmienna | Domyślnie | Znaczenie |
 |---|---|---|
 | `HEADLESS` | false | **Zostaw `false`.** Widevine nie działa bezokiennie |
+| `HIDE_BROWSER_WINDOW` | true | Windows: okno poza ekranem i bez paska zadań |
 | `BROWSER_CHANNEL` | chrome | `chrome`, `chrome-beta` albo `msedge` |
 | `CHROME_EXECUTABLE_PATH` | puste | Ręczna ścieżka, gdy autowykrywanie zawiedzie |
 | `MUTE_AUDIO` | true | Wyciszenie na poziomie przeglądarki |
@@ -528,6 +535,15 @@ Zajrzyj do linii zaraz po zalogowaniu. Program sam testuje DRM i wypisuje
 > `--disable-component-update`: to on blokuje rejestrację modułu Widevine
 > i przez niego odtwarzanie nie rusza ani na sekundę.
 
+**Okno Chrome wyskakuje na pulpicie (Windows)**
+Domyślnie `HIDE_BROWSER_WINDOW=true` przesuwa je poza ekran i zdejmuje z paska
+zadań, a pilnuje tego skrypt PowerShella (`data/ukryj-okno.ps1`, generowany
+automatycznie). Jeśli okno mimo to widać, sprawdź w logu z `LOG_LEVEL=debug`
+linie `[okno]` oraz to, czy PowerShell w ogóle wystartował - blokada polityk
+albo brak dostępu do WMI kończy się ostrzeżeniem `Skrypt chowajacy okno`.
+Ukrywanie omija świadomie `npm run login`, bo ręczne logowanie wymaga
+widocznego okna.
+
 **`Nie znalazlem pola na adres e-mail`**
 Spotify zmienił formularz logowania albo pokazał captchę. Uruchom
 `npm run login` z widocznym oknem (lokalnie albo przez VNC do Xvfb) i przejdź
@@ -563,6 +579,7 @@ i limit dobowy według czasu lokalnego.
 │   ├── config/               walidacja .env i music.json
 │   ├── core/
 │   │   ├── browser.ts        uruchomienie Chrome
+│   │   ├── window.ts         chowanie okna Chrome na Windowsie
 │   │   ├── auth.ts           logowanie (kod z e-maila / hasło)
 │   │   ├── player.ts         sterowanie web playerem
 │   │   ├── persona.ts        persony urządzeń

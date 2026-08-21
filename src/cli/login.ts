@@ -19,7 +19,9 @@ async function main(): Promise<void> {
   const controller = new AbortController();
   process.on('SIGINT', () => controller.abort());
 
-  const browser = await launchBrowser(env, log.child('browser'));
+  // logowanie robi sie recznie, wiec okno musi byc widoczne nawet przy
+  // HIDE_BROWSER_WINDOW=true - inaczej nie ma jak kliknac w captche
+  const browser = await launchBrowser(env, log.child('browser'), { hideWindow: false });
 
   try {
     await ensureLoggedIn(browser.page, env, log, controller.signal);

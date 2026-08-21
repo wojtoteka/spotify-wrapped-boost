@@ -37,6 +37,16 @@ async function main(): Promise<void> {
   console.log(`${OK}Strefa czasowa: ${env.TZ}`);
   console.log(`${OK}Przegladarka: ${env.BROWSER_CHANNEL} (headless: ${env.HEADLESS})`);
 
+  if (process.platform === 'win32') {
+    console.log(
+      `${OK}Okno Chrome: ${env.HIDE_BROWSER_WINDOW ? 'ukryte (poza ekranem, bez paska zadan)' : 'widoczne'}`,
+    );
+  } else if (env.HIDE_BROWSER_WINDOW) {
+    console.log(
+      `${OK}HIDE_BROWSER_WINDOW dziala tylko na Windowsie, tutaj okno chowa Xvfb`,
+    );
+  }
+
   if (env.HEADLESS) {
     console.log(
       `${WARN}HEADLESS=true zwykle uniemozliwia odtwarzanie, Widevine (DRM) nie dziala\n` +

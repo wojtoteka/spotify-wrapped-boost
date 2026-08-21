@@ -40,6 +40,9 @@ const EnvSchema = z.object({
 
   // przegladarka
   HEADLESS: boolish(false),
+  // Windows: okno Chrome zjezdza poza ekran i znika z paska zadan.
+  // Na Linuksie bez znaczenia, tam od widocznosci jest Xvfb.
+  HIDE_BROWSER_WINDOW: boolish(true),
   BROWSER_CHANNEL: text('chrome'),
   CHROME_EXECUTABLE_PATH: text(''),
   MUTE_AUDIO: boolish(true),

@@ -14,6 +14,7 @@ import { resolve as resolvePath } from 'node:path';
 import { chromium, type BrowserContext, type Page } from 'playwright-core';
 import type { Env } from '../config/env.js';
 import type { Logger } from '../util/logger.js';
+import { OFFSCREEN_WINDOW_ARG, shouldHideWindow, startWindowHider } from './window.js';
 
 type StoredCookie = Parameters<BrowserContext['addCookies']>[0][number];
 
@@ -199,7 +200,7 @@ export async function checkWidevine(page: Page): Promise<{ ok: boolean; detail: 
 }
 
 /** Flagi Chrome dostosowane do pracy bezobslugowej na serwerze. */
-function buildArgs(env: Env): string[] {
+function buildArgs(env: Env, hideWindow: boolean): string[] {
   const args = [
     // odtwarzanie ma ruszac samo, bez gestu uzytkownika
     '--autoplay-policy=no-user-gesture-required',
@@ -209,6 +210,12 @@ function buildArgs(env: Env): string[] {
     '--disable-dev-shm-usage',
     '--window-size=1440,900',
   ];
+
+  if (hideWindow) {
+    // okno startuje od razu poza ekranem, dzieki czemu nie mignie uzytkownikowi
+    // w oczy zanim skrypt z window.ts zdazy je przestawic
+    args.push(OFFSCREEN_WINDOW_ARG);
+  }
 
   // UWAGA: zadnego wlasnego --disable-features tutaj. Chrome bierze pod uwage
   // wylacznie OSTATNIE wystapienie tego przelacznika, a Playwright dokleja nasze
@@ -226,10 +233,27 @@ function buildArgs(env: Env): string[] {
 
   if (env.NO_SANDBOX) {
     // wymagane, gdy proces dziala jako root (typowe na swiezym VPS)
-    args.push('--no-sandbox', '--disable-setuid-sandbox');
+    args.push('--no-sandbox');
+
+    // --disable-setuid-sandbox dotyczy wylacznie Linuksa. Na Windowsie Chrome
+    // uznaje ja za nieznana i wiesza nad strona zolty pasek "Uzyto
+    // nieobslugiwanej flagi", ktory przy okazji przesuwa cala zawartosc w dol.
+    if (process.platform !== 'win32') {
+      args.push('--disable-setuid-sandbox');
+    }
   }
 
   return args;
+}
+
+/** Odstepstwa od domyslnego zachowania startu przegladarki. */
+export interface LaunchOptions {
+  /**
+   * Czy okno ma zjechac poza ekran (Windows). Domyslnie tak, ale np. reczne
+   * logowanie z `npm run login` musi byc widoczne - inaczej nie da sie klikac
+   * w captche ani zobaczyc, na czym zatrzymal sie formularz.
+   */
+  hideWindow?: boolean;
 }
 
 /**
@@ -237,9 +261,15 @@ function buildArgs(env: Env): string[] {
  * Profil na dysku sprawia, ze ciasteczka sesji przezywaja restart procesu -
  * bez tego kod OTP bylby potrzebny po kazdym uruchomieniu.
  */
-export async function launchBrowser(env: Env, log: Logger): Promise<BrowserSession> {
+export async function launchBrowser(
+  env: Env,
+  log: Logger,
+  options: LaunchOptions = {},
+): Promise<BrowserSession> {
   const profileDir = resolvePath(env.PROFILE_DIR);
   mkdirSync(profileDir, { recursive: true });
+
+  const hideWindow = shouldHideWindow(env, options.hideWindow ?? true);
 
   log.info(`Uruchamiam przegladarke (kanal: ${env.BROWSER_CHANNEL}, headless: ${env.HEADLESS})`);
   log.debug(`Profil przegladarki: ${profileDir}`);
@@ -248,7 +278,7 @@ export async function launchBrowser(env: Env, log: Logger): Promise<BrowserSessi
     headless: env.HEADLESS,
     channel: env.CHROME_EXECUTABLE_PATH ? undefined : env.BROWSER_CHANNEL,
     executablePath: env.CHROME_EXECUTABLE_PATH || undefined,
-    args: buildArgs(env),
+    args: buildArgs(env, hideWindow),
     ignoreDefaultArgs: [
       // pasek "przegladarka sterowana przez automat"
       '--enable-automation',
@@ -281,6 +311,9 @@ export async function launchBrowser(env: Env, log: Logger): Promise<BrowserSessi
   // profil trwaly startuje z jedna otwarta karta, korzystamy z niej
   const page = context.pages()[0] ?? (await context.newPage());
 
+  // dopiero teraz, gdy okno faktycznie istnieje, ma sens szukanie go w systemie
+  const hider = hideWindow ? startWindowHider(env, log, profileDir) : null;
+
   let closed = false;
 
   return {
@@ -289,6 +322,7 @@ export async function launchBrowser(env: Env, log: Logger): Promise<BrowserSessi
     async close(): Promise<void> {
       if (closed) return;
       closed = true;
+      hider?.stop();
       try {
         await context.close();
       } catch (err) {
