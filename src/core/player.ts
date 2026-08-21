@@ -52,14 +52,52 @@ export class SpotifyPlayer {
     await this.page.goto(playlist.url, { waitUntil: 'domcontentloaded' });
     await dismissOverlays(this.page);
 
-    const playButton = await firstVisible(this.page, SELECTORS.playlistPlay, 25_000);
+    let playButton = await firstVisible(this.page, SELECTORS.playlistPlay, 25_000);
+
+    if (!playButton) {
+      // Web player potrafi zostac na stronie bledu albo nie dokonczyc renderu -
+      // najczesciej po dluzszym bezruchu karty, np. po dwudziestu minutach
+      // ustepowania urzadzeniu wlasciciela konta. Przeladowanie leczy to
+      // taniej niz restart calej przegladarki, ktory robi orkiestrator
+      // dopiero po zliczeniu bledu obiegu.
+      this.log.warn(
+        `Brak przycisku odtwarzania na stronie "${playlist.name}", przeladowuje strone`,
+      );
+      await this.page.reload({ waitUntil: 'domcontentloaded' });
+      await dismissOverlays(this.page);
+      playButton = await firstVisible(this.page, SELECTORS.playlistPlay, 25_000);
+    }
+
     if (!playButton) {
       throw new PlaybackError(
-        `Nie znalazlem przycisku odtwarzania na stronie playlisty "${playlist.name}". ` +
+        `Nie znalazlem przycisku odtwarzania na stronie playlisty "${playlist.name}" ` +
+          `(takze po przeladowaniu). Stan strony - ${await this.describePage()}. ` +
           `Sprawdz, czy adres jest poprawny i czy playlista jest publiczna.`,
       );
     }
     await humanDelay(800, 2_500);
+  }
+
+  /**
+   * Krotki opis tego, co faktycznie wisi w karcie.
+   * Wchodzi do komunikatu bledu, bo samo "nie znalazlem przycisku" nie
+   * rozroznia zlego adresu od strony bledu Spotify albo wylogowania.
+   */
+  private async describePage(): Promise<string> {
+    try {
+      const title = await this.page.title();
+      const hasPlaylistPage =
+        (await this.page.locator('[data-testid="playlist-page"]').count()) > 0;
+      const loggedIn = (await this.page.locator(SELECTORS.userWidget[0]).count()) > 0;
+
+      return (
+        `adres: ${this.page.url()}, tytul: "${title}", ` +
+        `kontener playlisty: ${hasPlaylistPage ? 'jest' : 'BRAK'}, ` +
+        `zalogowany: ${loggedIn ? 'tak' : 'NIE'}`
+      );
+    } catch {
+      return 'nie udalo sie odczytac stanu strony';
+    }
   }
 
   /** Aktualna pozycja w utworze (sekundy) albo null, gdy nic nie gra. */
