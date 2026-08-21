@@ -16,8 +16,10 @@ import { watchFile, unwatchFile } from 'node:fs';
 import { ConfigError, loadEnv } from './config/env.js';
 import { loadPlaylists } from './config/playlists.js';
 import { createRecorder } from './db/repository.js';
+import { HealthMonitor } from './core/health.js';
 import { Orchestrator } from './core/orchestrator.js';
 import { PlaylistPicker } from './core/picker.js';
+import { createSpotifyApi } from './core/spotify-api.js';
 import { StateStore } from './core/state.js';
 import { configureLogger, createLogger } from './util/logger.js';
 import { LockError, acquireLock } from './util/lock.js';
@@ -78,6 +80,14 @@ async function main(): Promise<void> {
 
   const recorder = createRecorder(env, log, notifier);
 
+  // Kontrola przez Web API Spotify. Nie steruje odtwarzaniem, tylko sprawdza,
+  // czy Spotify widzi i zalicza to, co robi przegladarka.
+  const health = new HealthMonitor(
+    createSpotifyApi(env, log.child('spotify')),
+    env,
+    log.child('kontrola'),
+  );
+
   // --- sygnaly zamkniecia ---------------------------------------------------
   const controller = new AbortController();
   let shuttingDown = false;
@@ -102,6 +112,7 @@ async function main(): Promise<void> {
     state,
     recorder,
     notifier,
+    health,
     log.child('run'),
     controller.signal,
   );

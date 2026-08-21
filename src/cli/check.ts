@@ -11,7 +11,8 @@ import { loadPlaylists } from '../config/playlists.js';
 import { testConnection } from '../db/pool.js';
 import { PlaylistPicker } from '../core/picker.js';
 import { DEVICE_PERSONAS } from '../core/persona.js';
-import { configureLogger } from '../util/logger.js';
+import { createSpotifyApi } from '../core/spotify-api.js';
+import { configureLogger, createLogger } from '../util/logger.js';
 import { formatMinuteOfDay } from '../util/time.js';
 
 const OK = '  [ok]  ';
@@ -162,6 +163,45 @@ async function main(): Promise<void> {
     `${OK}Ustepowanie innym urzadzeniom: ` +
       `${env.YIELD_ON_FOREIGN_DEVICE ? `tak, sprawdzanie co ${env.YIELD_RECHECK_MINUTES} min` : 'nie'}`,
   );
+
+  heading('Kontrola przez Web API Spotify');
+  if (env.SPOTIFY_API_ENABLED) {
+    const api = createSpotifyApi(env, createLogger('check'));
+    try {
+      const profile = await api.profile();
+      const who = profile.displayName || 'konto bez nazwy';
+
+      if (profile.product === 'premium') {
+        console.log(`${OK}Klucze dzialaja, konto "${who}" ma Premium${profile.country ? ` (${profile.country})` : ''}`);
+      } else {
+        console.log(`${FAIL}Konto "${who}" nie ma Premium (plan: ${profile.product})`);
+        console.log(`        Web player odtwarza muzyke wylacznie na Premium, program nie zagra.`);
+        problems += 1;
+      }
+
+      console.log(
+        `${OK}Kontrola co ${env.SPOTIFY_API_CHECK_MINUTES} min, alarm po ` +
+          `${env.SPOTIFY_API_SCROBBLE_GRACE_MINUTES} min bez wpisu w historii Spotify`,
+      );
+      console.log(
+        env.SPOTIFY_API_AUTO_RECOVER
+          ? `${OK}Po ${env.SPOTIFY_API_FAIL_LIMIT} potwierdzonych problemach z rzedu program sam wstaje od nowa`
+          : `${WARN}SPOTIFY_API_AUTO_RECOVER=false, program tylko zglosi problem i bedzie gral dalej`,
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.log(`${FAIL}Spotify nie przyjmuje kluczy API`);
+      console.log(`        ${message}`);
+      console.log(`        Wydaj je od nowa:  npm run spotify:auth`);
+      problems += 1;
+    }
+  } else {
+    console.log(
+      `${WARN}Wylaczona (SPOTIFY_API_ENABLED=false). Program nie sprawdzi, czy Spotify\n` +
+        `        faktycznie zalicza odtwarzanie - o awarii dowiesz sie dopiero z pustych\n` +
+        `        statystyk. Wlaczenie:  npm run spotify:auth`,
+    );
+  }
 
   heading('Powiadomienia webhook');
   if (env.WEBHOOK_ENABLED) {

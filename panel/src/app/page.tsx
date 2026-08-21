@@ -75,7 +75,7 @@ export default async function DashboardPage() {
 
   // Godziny pracy i cisza nocna opisuja te sama doba z dwoch stron i wykluczaja
   // sie wzajemnie, wiec panel pokazuje wylacznie to okno, ktore faktycznie dziala.
-  const { activeHours, webhook } = panelEnv;
+  const { activeHours, webhook, spotifyApi } = panelEnv;
 
   const plannedWindow = activeHours.enabled
     ? `${activeHours.start}-${activeHours.end}`
@@ -244,6 +244,22 @@ export default async function DashboardPage() {
                     ? `, ping Discord od ${webhook.pingLevel}`
                     : ', bez pingu uzytkownika')
                 : 'WEBHOOK_ENABLED=false'}
+            </div>
+          </div>
+
+          <div className="tile">
+            <div className="tile-label">Kontrola Spotify</div>
+            <div className="tile-value" style={{ fontSize: 16 }}>
+              {spotifyApi.enabled ? 'Web API wlaczone' : 'Wylaczona'}
+            </div>
+            <div className="tile-note">
+              {spotifyApi.enabled
+                ? `pytanie co ${spotifyApi.checkMinutes} min, alarm po ` +
+                  `${spotifyApi.scrobbleGraceMinutes} min bez wpisu w historii` +
+                  (spotifyApi.autoRecover
+                    ? `, restart po ${spotifyApi.failLimit} problemach z rzedu`
+                    : ', bez restartu')
+                : 'SPOTIFY_API_ENABLED=false, program nie sprawdza, czy Spotify zalicza granie'}
             </div>
           </div>
         </div>

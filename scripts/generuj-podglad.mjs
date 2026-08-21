@@ -310,6 +310,15 @@ const panelBody = `
         <div class="nowplaying-meta">Kwiat Jabloni &middot; Top 50 - Polska &middot; JBL Flip 6</div>
       </div>
 
+      <div class="health">
+        <div class="health-line">
+          <span class="dot dot-good"></span>
+          Kontrola Spotify: Spotify potwierdza odtwarzanie
+        </div>
+        <div class="health-detail">Spotify potwierdza odtwarzanie ("Mlody Zdolny") i zapisalo 3 utworow w historii.</div>
+        <div class="health-detail">sprawdzono 14:29</div>
+      </div>
+
       <div style="margin-top:16px">
         <div class="status-detail" style="margin-top:0">Dzisiaj: 5 h 12 min z 10 h (4 sesji)</div>
         <div class="meter"><div class="meter-fill" style="width:52%"></div></div>
@@ -330,7 +339,13 @@ const panelBody = `
       <div class="button-row" style="margin-top:16px">
         <button type="button" class="primary" disabled>Uruchom</button>
         <button type="button">Zatrzymaj</button>
+        <button type="button">Restart</button>
         <span class="faint">Zatrzymanie domyka biezaca sesje, moze potrwac kilkanascie sekund.</span>
+      </div>
+
+      <div class="status-detail">
+        Restartem wczytasz zmiany z pliku <span class="mono">.env</span> - godziny pracy,
+        limity i powiadomienia worker czyta wylacznie przy starcie.
       </div>
     </div>
 
@@ -438,6 +453,11 @@ const panelBody = `
           <div class="tile-label">Powiadomienia</div>
           <div class="tile-value" style="font-size:17px">Webhook wlaczony</div>
           <div class="tile-note">od poziomu warn, ping Discord od warn</div>
+        </div>
+        <div class="tile">
+          <div class="tile-label">Kontrola Spotify</div>
+          <div class="tile-value" style="font-size:17px">Web API wlaczone</div>
+          <div class="tile-note">pytanie co 5 min, alarm po 25 min bez wpisu w historii, restart po 3 problemach z rzedu</div>
         </div>
       </div>
     </div>

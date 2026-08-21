@@ -96,6 +96,11 @@ CREATE TABLE IF NOT EXISTS worker_status (
   daily_limit_minutes    INT UNSIGNED NOT NULL DEFAULT 0,
   sessions_today    SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   pid               INT UNSIGNED     NOT NULL DEFAULT 0,
+  -- werdykt kontroli przez Web API Spotify: czy Spotify potwierdza to, co
+  -- program widzi w przegladarce. 'off' = kontrola wylaczona w .env
+  health_state      VARCHAR(16)      NOT NULL DEFAULT 'off',
+  health_detail     VARCHAR(255)     NOT NULL DEFAULT '',
+  health_checked_at DATETIME         NULL,
   updated_at        DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP
                                      ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id)

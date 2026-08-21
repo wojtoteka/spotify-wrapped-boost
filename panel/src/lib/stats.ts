@@ -34,6 +34,13 @@ export interface WorkerStatus {
   updatedAt: string;
   /** Czy worker daje znaki zycia (heartbeat mlodszy niz 5 minut). */
   alive: boolean;
+  /**
+   * Werdykt kontroli przez Web API Spotify. Odpowiada na inne pytanie niz
+   * `state`: tamten mowi, co worker ROBI, ten - czy Spotify to potwierdza.
+   */
+  healthState: string;
+  healthDetail: string;
+  healthCheckedAt: string | null;
 }
 
 interface StatusRow extends RowDataPacket {
@@ -49,6 +56,9 @@ interface StatusRow extends RowDataPacket {
   sessions_today: number;
   pid: number;
   updated_at: Date;
+  health_state: string | null;
+  health_detail: string | null;
+  health_checked_at: Date | null;
 }
 
 export async function getWorkerStatus(): Promise<WorkerStatus | null> {
@@ -72,6 +82,13 @@ export async function getWorkerStatus(): Promise<WorkerStatus | null> {
     // worker aktualizuje status przy kazdym cyklu; cisza dluzsza niz 5 minut
     // oznacza, ze proces nie zyje albo utknal
     alive: Date.now() - updatedAt.getTime() < 5 * 60 * 1000,
+    // kolumny doszly pozniej, wiec baza sprzed aktualizacji zwroci tu null;
+    // 'off' znaczy dokladnie to samo co brak kontroli, wiec pasuje jako zapas
+    healthState: row.health_state ?? 'off',
+    healthDetail: row.health_detail ?? '',
+    healthCheckedAt: row.health_checked_at
+      ? new Date(row.health_checked_at).toISOString()
+      : null,
   };
 }
 

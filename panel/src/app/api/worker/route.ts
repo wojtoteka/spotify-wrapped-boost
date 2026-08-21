@@ -1,14 +1,20 @@
-/** Uruchomienie i zatrzymanie procesu workera, odpowiednik `npm start`. */
+/** Uruchomienie, zatrzymanie i restart procesu workera, odpowiednik `npm start`. */
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { currentUser } from '@/lib/guard';
-import { readWorkerProcess, startWorker, stopWorker } from '@/lib/worker';
+import { readWorkerProcess, restartWorker, startWorker, stopWorker } from '@/lib/worker';
 
 export const dynamic = 'force-dynamic';
 
 const BodySchema = z.object({
-  action: z.enum(['start', 'stop']),
+  action: z.enum(['start', 'stop', 'restart']),
 });
+
+const ACTIONS = {
+  start: startWorker,
+  stop: stopWorker,
+  restart: restartWorker,
+} as const;
 
 export async function POST(request: Request) {
   const user = await currentUser();
@@ -26,11 +32,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const process =
-      parsed.data.action === 'start'
-        ? await startWorker(user.email)
-        : await stopWorker(user.email);
-
+    const process = await ACTIONS[parsed.data.action](user.email);
     return NextResponse.json({ process });
   } catch (err) {
     // 409, bo to zwykle konflikt ze stanem faktycznym ("juz dziala",

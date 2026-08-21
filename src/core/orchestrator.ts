@@ -28,6 +28,7 @@ import { chance, randomInt } from '../util/random.js';
 import { MINUTE, SECOND, formatDuration, nextMidnight, sleep, sleepUntil } from '../util/time.js';
 import { checkWidevine, launchBrowser, type BrowserSession } from './browser.js';
 import { ensureLoggedIn } from './auth.js';
+import type { HealthMonitor, HealthReport } from './health.js';
 import { PlaybackError, SpotifyPlayer } from './player.js';
 import { PlaylistPicker } from './picker.js';
 import type { StateStore } from './state.js';
@@ -89,6 +90,9 @@ export class Orchestrator {
     listenedTodayMinutes: 0,
     dailyLimitMinutes: 0,
     sessionsToday: 0,
+    healthState: 'off',
+    healthDetail: '',
+    healthCheckedAt: null,
   };
 
   constructor(
@@ -98,6 +102,7 @@ export class Orchestrator {
     private readonly state: StateStore,
     private readonly recorder: Recorder,
     private readonly notifier: Notifier,
+    private readonly health: HealthMonitor,
     private readonly log: Logger,
     private readonly signal: AbortSignal,
   ) {}
@@ -186,6 +191,73 @@ export class Orchestrator {
         'Sprawdz BROWSER_CHANNEL (musi byc prawdziwy Chrome, nie Chromium), HEADLESS=false ' +
         'oraz obecnosc katalogu WidevineCdm w instalacji Chrome.',
       fields: { Szczegoly: drm.detail, Przegladarka: this.env.BROWSER_CHANNEL },
+    });
+  }
+
+  // ------------------------------------------------------- kontrola zdrowia
+
+  /**
+   * Kontrola konta przez Web API, raz przy starcie.
+   *
+   * Odpowiednik testu Widevine, tyle ze po drugiej stronie: tamten sprawdza,
+   * czy przegladarka UMIE odtwarzac, ten - czy konto MA CZYM. Konto bez
+   * Premium jest sciana, o ktora program rozbijalby sie w kolko przez cala
+   * noc, wiec lepiej powiedziec to w pierwszej minucie.
+   */
+  private async verifyAccount(): Promise<void> {
+    if (!this.health.enabled) {
+      this.log.info(
+        'Kontrola przez Web API Spotify: wylaczona (SPOTIFY_API_ENABLED=false). ' +
+          'Program wie o odtwarzaniu tylko tyle, ile widzi w przegladarce.',
+      );
+      return;
+    }
+
+    const account = await this.health.verifyAccount();
+    await this.applyHealthReport(account);
+
+    if (account.verdict === 'ok') {
+      this.log.info(`Kontrola przez Web API Spotify: ${account.detail}`);
+    }
+  }
+
+  /**
+   * Zapisuje werdykt kontroli tam, gdzie ktos go zobaczy: w logu, w panelu,
+   * w dzienniku zdarzen i - gdy sprawa jest powazna - na webhooku.
+   *
+   * Sam werdykt nie zmienia biegu programu. Decyzje o przerwaniu sesji
+   * podejmuje `runSession`, bo tylko ona wie, co wlasnie robi.
+   */
+  private async applyHealthReport(health: HealthReport): Promise<void> {
+    await this.publish({
+      healthState: health.verdict,
+      healthDetail: health.detail,
+      healthCheckedAt: health.checkedAt,
+    });
+
+    // 'unknown' to nieudane zapytanie, czyli brak wiedzy, a nie zla wiadomosc.
+    // Zerwana siec na VPS nie ma prawa zasypywac logu ani Discorda.
+    if (health.verdict === 'ok' || health.verdict === 'unknown' || health.verdict === 'off') return;
+
+    const level = health.verdict === 'bad' ? 'error' : 'warn';
+
+    if (level === 'error') this.log.error(`Kontrola Spotify: ${health.detail}`);
+    else this.log.warn(`Kontrola Spotify: ${health.detail}`);
+
+    await this.recorder.logEvent(level, health.kind, health.detail);
+    this.notifier.notify({
+      level,
+      kind: health.kind,
+      title:
+        health.verdict === 'bad'
+          ? 'Spotify nie potwierdza odtwarzania'
+          : 'Kontrola przez Spotify ma zastrzezenia',
+      message: health.detail,
+      fields: {
+        Playlista: this.snapshot.playlistName || '-',
+        ...(health.foreignDevice ? { Urzadzenie: health.foreignDevice } : {}),
+        'Z rzedu': `${this.health.problemsInRow}/${this.env.SPOTIFY_API_FAIL_LIMIT}`,
+      },
     });
   }
 
@@ -477,6 +549,10 @@ export class Orchestrator {
     });
     this.state.registerSession(playlist.id);
 
+    // kontrola dostaje wlasny punkt zerowy: od tej chwili liczy sie to,
+    // co Spotify zapisze w historii, a nie to, co zapisalo wczesniej
+    this.health.beginSession();
+
     this.log.info(
       `Sesja: "${playlist.name}" na ${minutes} min (urzadzenie: ${persona.name})`,
     );
@@ -540,6 +616,25 @@ export class Orchestrator {
         // nie moze skasowac calego dorobku minut
         this.state.addListenedMinutes(seconds / 60);
         failedResumes = 0;
+
+        // Druga opinia. Przegladarka wlasnie powiedziala, ze gra - pytamy
+        // Spotify, czy sie z tym zgadza i czy cokolwiek z tego zapisuje.
+        // Kontrola sama pilnuje odstepow (SPOTIFY_API_CHECK_MINUTES), wiec
+        // wolno ja wolac przy kazdym obiegu.
+        const health = await this.health.checkPlayback();
+        if (health) {
+          await this.applyHealthReport(health);
+
+          // Seria potwierdzonych problemow znaczy, ze granie jest teraz
+          // bezuzyteczne. PlaybackError wchodzi w istniejaca sciezke
+          // odzyskiwania: petla glowna wymieni przegladarke i zacznie od nowa.
+          if (health.verdict === 'bad' && this.health.shouldRecover) {
+            throw new PlaybackError(
+              `Spotify nie potwierdza odtwarzania ${this.health.problemsInRow} kontrole z rzedu. ` +
+                health.detail,
+            );
+          }
+        }
       } else {
         counters.recoveries += 1;
         this.log.warn('Odtwarzanie stanelo, probuje wznowic');
@@ -727,8 +822,12 @@ export class Orchestrator {
           : `cisza nocna ${this.env.QUIET_HOURS_START}-${this.env.QUIET_HOURS_END}`,
         'Limit dobowy': `${this.env.DAILY_MAX_LISTEN_MINUTES} min`,
         Playlisty: String(this.playlists.filter((playlist) => playlist.weight > 0).length),
+        Kontrola: this.health.enabled ? 'Web API Spotify' : 'tylko przegladarka',
       },
     });
+
+    // zanim ruszy pierwsza sesja: czy konto w ogole jest w stanie cokolwiek zagrac
+    await this.verifyAccount();
 
     while (!this.signal.aborted) {
       try {

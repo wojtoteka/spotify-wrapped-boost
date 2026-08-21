@@ -108,19 +108,16 @@ async function tailStdout(lines = 6): Promise<string> {
 }
 
 /**
- * Uruchamia workera, dokladnie tak jak `npm start`.
+ * Odpala proces i czeka, az sie zglosi. Bez wpisu w dzienniku i bez sprawdzania,
+ * czy przypadkiem juz nie dziala - o to pytaja funkcje wyzej, bo kazda z nich
+ * odpowiada na to inaczej (start protestuje, restart wlasnie po to zatrzymal
+ * poprzedni proces).
  *
  * Proces jest odlaczony (detached) i celowo przezywa panel: zamkniecie albo
  * przeladowanie panelu nie moze zabijac grajacego workera.
  */
-export async function startWorker(by: string): Promise<WorkerProcess> {
-  const current = readWorkerProcess();
-
-  if (current.running) {
-    throw new Error(`Worker juz dziala (PID ${current.pid}), nie ma czego uruchamiac.`);
-  }
-
-  if (!current.built) {
+async function spawnWorker(): Promise<WorkerProcess> {
+  if (!existsSync(entryFile)) {
     throw new Error(
       'Brak pliku dist/index.js, worker nie jest zbudowany.\n' +
         'Zbuduj go w katalogu glownym projektu:  npm run build',
@@ -163,34 +160,23 @@ export async function startWorker(by: string): Promise<WorkerProcess> {
     );
   }
 
-  const running = readWorkerProcess();
-  await recordEvent('panel_start', `Worker uruchomiony z panelu przez ${by} (PID ${running.pid})`);
-
-  return running;
+  return readWorkerProcess();
 }
 
 /**
- * Zatrzymuje workera.
+ * Prosi proces o zamkniecie i czeka, az zniknie. Bez wpisu w dzienniku.
  *
  * Na Linuksie SIGTERM uruchamia porzadne zamkniecie: worker domyka sesje,
  * zapisuje statystyki i zwalnia blokade. Windows nie zna sygnalow i konczy
  * proces natychmiast, wiec plik blokady zostaje po nim osierocony. To nie
  * szkodzi: przy nastepnym starcie worker widzi martwy PID i przejmuje blokade.
  */
-export async function stopWorker(by: string): Promise<WorkerProcess> {
-  const current = readWorkerProcess();
-
-  if (!current.running || current.pid === null) {
-    throw new Error('Worker nie dziala, nie ma czego zatrzymywac.');
-  }
-
-  const pid = current.pid;
-
+async function terminate(pid: number): Promise<void> {
   try {
     process.kill(pid, 'SIGTERM');
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    if (code === 'ESRCH') return readWorkerProcess(); // zdazyl sam zniknac
+    if (code === 'ESRCH') return; // zdazyl sam zniknac
     if (code === 'EPERM') {
       throw new Error(
         `Brak uprawnien do zatrzymania procesu ${pid}. ` +
@@ -202,18 +188,78 @@ export async function stopWorker(by: string): Promise<WorkerProcess> {
 
   // zamkniecie porzadne potrafi potrwac: worker domyka biezaca sesje
   const stopped = await waitFor(() => !isProcessAlive(pid), 20_000);
+  if (stopped) return;
 
-  if (!stopped) {
-    // ostatecznosc, gdy proces zawisl i nie reaguje na prosbe o zamkniecie
-    try {
-      process.kill(pid, 'SIGKILL');
-    } catch {
-      // nawet nieudany SIGKILL nie zmienia tego, co panel ma teraz pokazac
-    }
-    await waitFor(() => !isProcessAlive(pid), 5_000);
+  // ostatecznosc, gdy proces zawisl i nie reaguje na prosbe o zamkniecie
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {
+    // nawet nieudany SIGKILL nie zmienia tego, co panel ma teraz pokazac
+  }
+  await waitFor(() => !isProcessAlive(pid), 5_000);
+}
+
+/** Uruchamia workera, dokladnie tak jak `npm start`. */
+export async function startWorker(by: string): Promise<WorkerProcess> {
+  const current = readWorkerProcess();
+
+  if (current.running) {
+    throw new Error(`Worker juz dziala (PID ${current.pid}), nie ma czego uruchamiac.`);
   }
 
-  await recordEvent('panel_stop', `Worker zatrzymany z panelu przez ${by} (PID ${pid})`);
+  const running = await spawnWorker();
+  await recordEvent('panel_start', `Worker uruchomiony z panelu przez ${by} (PID ${running.pid})`);
+
+  return running;
+}
+
+/** Zatrzymuje workera, odpowiednik Ctrl+C w terminalu. */
+export async function stopWorker(by: string): Promise<WorkerProcess> {
+  const current = readWorkerProcess();
+
+  if (!current.running || current.pid === null) {
+    throw new Error('Worker nie dziala, nie ma czego zatrzymywac.');
+  }
+
+  await terminate(current.pid);
+  await recordEvent('panel_stop', `Worker zatrzymany z panelu przez ${by} (PID ${current.pid})`);
 
   return readWorkerProcess();
+}
+
+/**
+ * Zatrzymuje workera i uruchamia go od nowa.
+ *
+ * Po co osobne polecenie, skoro sa juz stop i start: wiekszosc ustawien z .env
+ * (godziny pracy, limit dobowy, powiadomienia, klucze do Web API) worker czyta
+ * raz, przy starcie. Zmiana w pliku nie ma jak do niego dotrzec bez restartu,
+ * a klikanie "Zatrzymaj", pilnowanie, az proces faktycznie zniknie, i dopiero
+ * potem "Uruchom" to trzy okazje do pomylki zamiast jednej decyzji.
+ *
+ * Zatrzymany worker nie jest bledem: restart robi wtedy sam start. Panel woli
+ * dokonczyc to, o co poproszono, niz protestowac, ze stan sie nie zgadza.
+ */
+export async function restartWorker(by: string): Promise<WorkerProcess> {
+  const current = readWorkerProcess();
+
+  // najpierw sprawdzenie budowy, potem zabijanie: nie wolno zostawic
+  // uzytkownika z zatrzymanym workerem i komunikatem "nie ma czego uruchomic"
+  if (!current.built) {
+    throw new Error(
+      'Brak pliku dist/index.js, worker nie jest zbudowany.\n' +
+        'Zbuduj go w katalogu glownym projektu:  npm run build',
+    );
+  }
+
+  const previousPid = current.pid;
+  if (current.running && previousPid !== null) await terminate(previousPid);
+
+  const running = await spawnWorker();
+  await recordEvent(
+    'panel_restart',
+    `Worker zrestartowany z panelu przez ${by}` +
+      (previousPid !== null ? ` (PID ${previousPid} -> ${running.pid})` : ` (PID ${running.pid})`),
+  );
+
+  return running;
 }

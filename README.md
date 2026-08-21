@@ -37,6 +37,7 @@ odpowiedzialność.
 - [Playlisty i procenty](#playlisty-i-procenty)
 - [Godziny pracy](#godziny-pracy)
 - [Powiadomienia na Discorda](#powiadomienia-na-discorda)
+- [Kontrola przez Spotify API](#kontrola-przez-spotify-api)
 - [Panel](#panel)
 - [Podgląd bez uruchamiania](#podgląd-bez-uruchamiania)
 - [Uruchamianie](#uruchamianie)
@@ -63,6 +64,10 @@ odpowiedzialność.
   sprawdza co 10 minut, czy może wrócić. Nigdy nie przejmuje odtwarzania siłą.
 - Dźwięk jest wyciszony na poziomie przeglądarki, serwer nie potrzebuje karty
   dźwiękowej.
+- **Sam sprawdza przez Spotify Web API, czy to wszystko ma sens**: czy konto ma
+  Premium, czy Spotify widzi odtwarzanie i czy cokolwiek trafia do historii.
+  Gdy przez kilka kontroli z rzędu coś się nie zgadza, przerywa sesję i stawia
+  przeglądarkę od nowa, zamiast grać w próżnię do rana.
 - Przy `PANEL=true` dostajesz panel: co teraz gra, ile minut dziś, najczęściej
   odtwarzane utwory i playlisty, edytor `music.json`, podgląd logów oraz
   wstrzymanie na 5 / 10 / 30 / 60 minut, własny czas albo bezterminowo.
@@ -181,6 +186,21 @@ Wszystko siedzi w jednym pliku `.env`, również ustawienia panelu.
 |---|---|---|
 | `SPOTIFY_EMAIL` | - | **wymagane.** Adres konta Spotify |
 | `SPOTIFY_PASSWORD` | puste | Puste = logowanie kodem z e-maila (zalecane) |
+
+### Kontrola przez Web API
+
+Opis i sposób wydania kluczy: [Kontrola przez Spotify API](#kontrola-przez-spotify-api).
+
+| Zmienna | Domyślnie | Znaczenie |
+|---|---|---|
+| `SPOTIFY_API_ENABLED` | `false` | Czy sprawdzać u Spotify, że odtwarzanie się liczy |
+| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | puste | Klucze aplikacji z developer.spotify.com |
+| `SPOTIFY_REFRESH_TOKEN` | puste | Wynik `npm run spotify:auth`, nie wygasa |
+| `SPOTIFY_REDIRECT_URI` | `http://127.0.0.1:8888/callback` | Ten sam adres, co w ustawieniach aplikacji |
+| `SPOTIFY_API_CHECK_MINUTES` | 5 | Co ile minut pytać o stan odtwarzania |
+| `SPOTIFY_API_SCROBBLE_GRACE_MINUTES` | 25 | Ile ciszy w historii Spotify uznać za normalne opóźnienie |
+| `SPOTIFY_API_FAIL_LIMIT` | 3 | Po ilu problemach z rzędu przerwać sesję |
+| `SPOTIFY_API_AUTO_RECOVER` | `true` | `false` = tylko zgłoś, graj dalej |
 
 ### Rytm dnia
 
@@ -397,6 +417,72 @@ n8n albo czegokolwiek, co przyjmuje POST z JSON-em.
 
 ---
 
+## Kontrola przez Spotify API
+
+Cała reszta programu wie o odtwarzaniu tylko tyle, ile widzi w karcie
+przeglądarki. To nie odpowiada na pytanie, o które w tym projekcie naprawdę
+chodzi: **czy Spotify to zalicza**. Web player potrafi wyglądać na grający,
+gdy strumień dawno padł, konto zostało przejęte na innym sprzęcie albo
+historia po stronie Spotify w ogóle nie przyrasta. Godzina takiego grania jest
+warta dokładnie tyle, co godzina wyłączonego komputera.
+
+Przy `SPOTIFY_API_ENABLED=true` program pyta o to samo Spotify i porównuje obie
+odpowiedzi. Uprawnienia są **wyłącznie do odczytu**, przez API nic nie jest
+sterowane.
+
+| Kontrola | Kiedy | Co wykrywa |
+|---|---|---|
+| `GET /v1/me` | raz przy starcie | konto bez Premium, czyli ścianę, o którą program rozbijałby się całą noc |
+| `GET /v1/me/player` | co `SPOTIFY_API_CHECK_MINUTES` | Spotify nie widzi żadnego urządzenia albo widzi odtwarzanie jako zatrzymane, mimo że przeglądarka pokazuje granie |
+| `GET /v1/me/player/recently-played` | jw. | **nic nie trafia do historii** - jedyna kontrola, która sprawdza to, o co chodzi |
+
+Nazwa urządzenia z API trafia do opisu, ale **nie** wywołuje alarmu. Rozpoznanie
+własnego web playera po nazwie („Web Player (Chrome)") jest zgadywaniem, a od
+ustępowania miejsca jest odczyt z samej karty przeglądarki, który niczego
+zgadywać nie musi. Sprawdzenie historii idzie zawsze, niezależnie od tego, co
+API mówi o urządzeniu - pomyłka w nazwie nie ma prawa wyłączyć jedynej kontroli,
+która odpowiada na pytanie „czy to się w ogóle liczy".
+
+Werdykt trafia w cztery miejsca naraz: do logu, do panelu (wiersz „Kontrola
+Spotify" w karcie stanu), do dziennika zdarzeń i - gdy sprawa jest poważna -
+na webhooka. Po `SPOTIFY_API_FAIL_LIMIT` potwierdzonych problemach z rzędu
+program przerywa sesję i wchodzi w tę samą ścieżkę odzyskiwania co po błędzie
+przeglądarki: wymienia ją na nową i zaczyna od zera. Wyłącza to
+`SPOTIFY_API_AUTO_RECOVER=false`, wtedy zostaje samo zgłoszenie.
+
+Nieudane zapytanie do API **nie jest** oskarżeniem. Zerwana sieć na VPS daje
+werdykt „brak kontaktu z Web API" i nie liczy się do serii problemów - inaczej
+każde kichnięcie łącza kończyłoby się restartem przeglądarki.
+
+### Wydanie kluczy, raz
+
+```bash
+# 1. https://developer.spotify.com/dashboard -> Create app (dowolna nazwa)
+# 2. w ustawieniach aplikacji dodaj Redirect URI:
+#       http://127.0.0.1:8888/callback
+#    (musi być identyczny z SPOTIFY_REDIRECT_URI; "localhost" Spotify odrzuca)
+# 3. Client ID i Client secret przepisz do .env
+npm run spotify:auth
+```
+
+Skrypt wypisuje link do strony zgody, czeka na powrót przeglądarki i podaje
+gotową linijkę `SPOTIFY_REFRESH_TOKEN=...` do wklejenia w `.env`. Token nie
+wygasa sam z siebie, więc robi się to jeden raz. Sprawdzenie całości:
+`npm run check`.
+
+Na serwerze bez przeglądarki przekieruj port tunelem i otwórz link u siebie:
+
+```bash
+ssh -L 8888:127.0.0.1:8888 uzytkownik@adres-serwera
+```
+
+### Kiedy alarm o historii jest fałszywy
+
+Utwór trafia do historii Spotify po jakichś 30 sekundach grania, a sam wpis
+potrafi się spóźnić o kilka minut. Dlatego werdykt zapada dopiero po
+`SPOTIFY_API_SCROBBLE_GRACE_MINUTES` (domyślnie 25) ciszy w historii. Schodząc
+niżej kupujesz sobie fałszywe alarmy o trzeciej w nocy, a nie szybszą reakcję.
+
 ## Panel
 
 Ustaw `PANEL=true` i `DB_ENABLED=true`, załóż tabele (`npm run db:init`)
@@ -407,13 +493,22 @@ i urządzenie, licznik minut na tle limitu dobowego, ostatnie sesje oraz
 sterowanie: pauza na 5 / 10 / 30 / 60 minut, własny czas albo do odwołania,
 plus natychmiastowe wznowienie.
 
-Karta **Proces** uruchamia i zatrzymuje workera, czyli robi z przeglądarki to
-samo, co `npm start` i `Ctrl+C` w terminalu. Pokazuje PID działającego procesu,
-a przycisk startu jest nieaktywny, dopóki worker nie zostanie zbudowany
-(`npm run build`). Zatrzymanie wysyła `SIGTERM`, więc worker domyka bieżącą
-sesję i zapisuje statystyki; Windows nie zna sygnałów i kończy proces od razu,
-zostawiając osierocony plik blokady - następny start przejmuje go sam.
-Start i stop trafiają do dziennika zdarzeń razem z adresem osoby, która kliknęła.
+Karta **Proces** uruchamia, zatrzymuje i restartuje workera, czyli robi
+z przeglądarki to samo, co `npm start` i `Ctrl+C` w terminalu. Pokazuje PID
+działającego procesu, a przycisk startu jest nieaktywny, dopóki worker nie
+zostanie zbudowany (`npm run build`). Zatrzymanie wysyła `SIGTERM`, więc worker
+domyka bieżącą sesję i zapisuje statystyki; Windows nie zna sygnałów i kończy
+proces od razu, zostawiając osierocony plik blokady - następny start przejmuje
+go sam. Każde z tych poleceń trafia do dziennika zdarzeń razem z adresem osoby,
+która kliknęła.
+
+**Restart** to zatrzymanie i start w jednym kliknięciu, i jest tu po coś
+konkretnego: prawie wszystko z `.env` (godziny pracy, limit dobowy,
+powiadomienia, klucze do Web API) worker czyta **raz, przy starcie**. Bez
+restartu zmiana w pliku nie ma jak do niego dotrzeć. Potrwa do minuty, bo
+najpierw trzeba poczekać na porządne zamknięcie poprzedniego procesu.
+Restart zatrzymanego workera po prostu go uruchamia - panel woli dokończyć to,
+o co poproszono, niż protestować, że stan się nie zgadza.
 
 > Pod PM2 albo systemd zatrzymanie z panelu zadziała tylko na chwilę: nadzorca
 > zobaczy martwy proces i podniesie go z powrotem. Tam zatrzymuj workera
@@ -478,6 +573,7 @@ npm run podglad
 | `npm run check` | Kontrola konfiguracji, nic nie uruchamia |
 | `npm run webhook:test` | Wysyła wiadomość próbną na skonfigurowany webhook |
 | `npm run login` | Jednorazowe logowanie i zapis sesji w profilu |
+| `npm run spotify:auth` | Jednorazowe wydanie kluczy do Web API (kontrola odtwarzania) |
 | `npm run dev` | Worker z kodu źródłowego (tsx) |
 | `npm run build` && `npm start` | Worker z `dist/` |
 | `npm run db:init` | Zakłada tabele (idempotentne) |
@@ -498,14 +594,20 @@ Plik jest kasowany od razu po odczycie.
 
 ### Restart po awarii
 
-Dwa poziomy:
+Trzy poziomy:
 
+- **problem, którego nie widać z przeglądarki** wykrywa kontrola przez Web API:
+  gdy Spotify przez `SPOTIFY_API_FAIL_LIMIT` sprawdzeń z rzędu nie potwierdza
+  odtwarzania, worker sam przerywa sesję i wchodzi w poziom niżej,
 - błędy przewidywalne (Spotify, sieć, przeglądarka) łapie sama pętla, po nich
   worker wymienia przeglądarkę i próbuje dalej, a po serii niepowodzeń robi
   15-minutową przerwę,
 - wyjątek nieobsłużony kończy proces kodem 1, a PM2 podnosi go z rosnącym
   opóźnieniem. Proces, który nie wie, w jakim jest stanie, jest gorszy niż
   proces zrestartowany.
+
+Z panelu workera można też zrestartować ręcznie, przyciskiem w karcie
+**Proces** - to jedyna droga, żeby wczytał zmienione `.env`.
 
 ## Zabezpieczenia
 
@@ -589,6 +691,24 @@ Spotify)` i uprawnienia do zapisu w `DATA_DIR`.
 Działa druga instancja. Sprawdź `pm2 list`; jeśli żadnej nie ma, skasuj
 osierocony `data/worker.lock`.
 
+**Panel pisze „Spotify nie zalicza tego, co gra przeglądarka"**
+Kontrola przez Web API stwierdziła, że granie idzie w próżnię. Kolejność
+sprawdzania: czy konto ma aktywne Premium (`npm run check` mówi to wprost),
+czy nie gra równolegle na innym urządzeniu, czy w logu nie ma błędu Widevine.
+Program sam próbuje postawić przeglądarkę od nowa, więc jeśli komunikat
+znika po kilku minutach, to zadziałało tak, jak miało.
+
+**`Spotify odrzucilo klucze API` w logu**
+Aplikacja w panelu Spotify została skasowana albo secret został wymieniony.
+Wydaj klucze od nowa (`npm run spotify:auth`) albo wyłącz kontrolę
+(`SPOTIFY_API_ENABLED=false`) - odtwarzanie działa dalej bez niej, tylko bez
+nadzoru.
+
+**`npm run spotify:auth` kończy się `INVALID_CLIENT: Invalid redirect URI`**
+Adres w ustawieniach aplikacji na developer.spotify.com musi być **znak w znak**
+taki sam jak `SPOTIFY_REDIRECT_URI` w `.env`, razem ze ścieżką i portem.
+Spotify nie przyjmuje już „localhost", tylko `127.0.0.1`.
+
 **Panel pokazuje „Brak kontaktu"**
 Worker nie zaktualizował statusu od 5 minut. `pm2 logs swb-worker`.
 
@@ -610,6 +730,8 @@ i limit dobowy według czasu lokalnego.
 │   │   ├── window.ts         chowanie okna Chrome na Windowsie
 │   │   ├── auth.ts           logowanie (kod z e-maila / hasło)
 │   │   ├── player.ts         sterowanie web playerem
+│   │   ├── spotify-api.ts    klient Web API, druga opinia o odtwarzaniu
+│   │   ├── health.ts         kontrola: czy Spotify to widzi i zalicza
 │   │   ├── persona.ts        persony urządzeń
 │   │   ├── picker.ts         losowanie ważone + blokada powtórek
 │   │   ├── scheduler.ts      cisza nocna, godziny pracy, przerwy, limit
@@ -617,7 +739,8 @@ i limit dobowy według czasu lokalnego.
 │   │   └── orchestrator.ts   główna pętla
 │   ├── db/                   schemat i zapis historii
 │   ├── util/                 logger, losowość, czas, blokada, OTP, webhook
-│   └── cli/                  check, login, db:init, panel:user, webhook:test
+│   └── cli/                  check, login, spotify:auth, db:init,
+│                              panel:user, webhook:test
 ├── panel/                    panel Next.js
 │   └── src/
 │       ├── app/              strony i trasy API

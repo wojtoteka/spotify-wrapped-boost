@@ -5,10 +5,13 @@ import type { Control } from '@/lib/control';
 import type { WorkerStatus } from '@/lib/stats';
 import type { WorkerProcess } from '@/lib/worker';
 import {
+  HEALTH_LABELS,
+  HEALTH_TONE,
   STATE_LABELS,
   STATE_TONE,
   countdown,
   formatDateTime,
+  formatTime,
   minutesToHuman,
 } from '@/lib/format';
 
@@ -17,6 +20,16 @@ interface Payload {
   control: Control;
   process: WorkerProcess;
 }
+
+/** Polecenia dotyczace samego procesu workera, nie odtwarzania. */
+type ProcessAction = 'start' | 'stop' | 'restart';
+
+/** Napis na przycisku w trakcie wykonywania polecenia. */
+const PROCESS_PENDING: Record<ProcessAction, string> = {
+  start: 'Uruchamiam...',
+  stop: 'Zatrzymuje...',
+  restart: 'Restartuje...',
+};
 
 /** Gotowe dlugosci pauzy, reszta idzie przez pole "wlasny czas". */
 const PRESETS = [
@@ -34,7 +47,7 @@ export function LiveStatus({ initial }: { initial: Payload }) {
   const [reason, setReason] = useState('');
   // start procesu bywa dlugi (worker sprawdza konfiguracje, zaklada blokade),
   // wiec ma wlasny wskaznik zajetosci, niezalezny od przyciskow pauzy
-  const [processBusy, setProcessBusy] = useState<'start' | 'stop' | null>(null);
+  const [processBusy, setProcessBusy] = useState<ProcessAction | null>(null);
   const [processError, setProcessError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -79,8 +92,8 @@ export function LiveStatus({ initial }: { initial: Payload }) {
     }
   }
 
-  /** Uruchomienie albo zatrzymanie samego procesu workera. */
-  async function sendProcess(action: 'start' | 'stop') {
+  /** Uruchomienie, zatrzymanie albo restart samego procesu workera. */
+  async function sendProcess(action: ProcessAction) {
     setProcessBusy(action);
     setProcessError(null);
     try {
@@ -104,6 +117,21 @@ export function LiveStatus({ initial }: { initial: Payload }) {
   const tone = status ? (STATE_TONE[status.state] ?? 'idle') : 'bad';
   const label = status ? (STATE_LABELS[status.state] ?? status.state) : 'Brak kontaktu';
 
+  // 'off' znaczy, ze nikt o nic Spotify nie pytal - wtedy nie ma czego pokazywac
+  const health =
+    status && status.healthState !== 'off'
+      ? {
+          tone: HEALTH_TONE[status.healthState] ?? 'idle',
+          label: HEALTH_LABELS[status.healthState] ?? status.healthState,
+          detail: status.healthDetail,
+          checkedAt: status.healthCheckedAt,
+          // Glosny alarm tylko wtedy, gdy werdykt jest AKTUALNY. Zatrzymany
+          // worker zostawia w bazie ostatnie, co widzial, a straszenie
+          // wczorajsza awaria procesu, ktorego juz nie ma, byloby klamstwem.
+          alarm: status.healthState === 'bad' && status.alive,
+        }
+      : null;
+
   const progress =
     status && status.dailyLimitMinutes > 0
       ? Math.min(100, (status.listenedTodayMinutes / status.dailyLimitMinutes) * 100)
@@ -120,7 +148,22 @@ export function LiveStatus({ initial }: { initial: Payload }) {
         <div className="note note-bad">
           Proces dziala (PID {worker.pid}), ale nie zapisal stanu od{' '}
           {formatDateTime(status.updatedAt)}. Zajrzyj do <span className="mono">logow</span> albo
-          zatrzymaj i uruchom go ponownie.
+          zrestartuj go przyciskiem nizej.
+        </div>
+      )}
+
+      {/*
+        Najgorszy z mozliwych stanow, a jednoczesnie taki, ktorego po niczym
+        innym nie widac: przegladarka gra, panel liczy minuty, a Spotify nie
+        zapisuje z tego ani sekundy. Stad osobny komunikat na samej gorze,
+        z tym, co da sie z tym zrobic - sam opis problemu jest w karcie stanu.
+      */}
+      {health?.alarm && (
+        <div className="note note-bad">
+          Spotify nie zalicza tego, co gra przegladarka - te minuty nie policza sie do
+          podsumowania roku. Program sam sprobuje postawic przegladarke od nowa. Jesli komunikat
+          wraca, sprawdz, czy konto ma aktywne Premium i czy nie gra rownolegle na innym
+          urzadzeniu.
         </div>
       )}
 
@@ -167,6 +210,24 @@ export function LiveStatus({ initial }: { initial: Payload }) {
           </div>
         )}
 
+        {/*
+          Druga opinia, prosto od Spotify. Reszta karty opiera sie na tym, co
+          worker widzi w przegladarce; ten wiersz mowi, czy Spotify faktycznie
+          zalicza to odtwarzanie - a bez zaliczenia cala praca idzie w prozne.
+        */}
+        {health && (
+          <div className="health">
+            <div className="health-line">
+              <span className={`dot dot-${health.tone}`} aria-hidden />
+              Kontrola Spotify: {health.label}
+            </div>
+            {health.detail && <div className="health-detail">{health.detail}</div>}
+            {health.checkedAt && (
+              <div className="health-detail">sprawdzono {formatTime(health.checkedAt)}</div>
+            )}
+          </div>
+        )}
+
         {status && (
           <div style={{ marginTop: '16px' }}>
             <div className="status-detail" style={{ marginTop: 0 }}>
@@ -209,7 +270,7 @@ export function LiveStatus({ initial }: { initial: Payload }) {
             disabled={processBusy !== null || worker.running || !worker.built}
             onClick={() => sendProcess('start')}
           >
-            {processBusy === 'start' ? 'Uruchamiam...' : 'Uruchom'}
+            {processBusy === 'start' ? PROCESS_PENDING.start : 'Uruchom'}
           </button>
 
           <button
@@ -217,15 +278,37 @@ export function LiveStatus({ initial }: { initial: Payload }) {
             disabled={processBusy !== null || !worker.running}
             onClick={() => sendProcess('stop')}
           >
-            {processBusy === 'stop' ? 'Zatrzymuje...' : 'Zatrzymaj'}
+            {processBusy === 'stop' ? PROCESS_PENDING.stop : 'Zatrzymaj'}
+          </button>
+
+          {/*
+            Restart dziala takze na zatrzymanym workerze - wtedy po prostu go
+            uruchamia. Blokowanie przycisku tylko po to, zeby zmusic do wyboru
+            miedzy "Uruchom" a "Restart", byloby uprzykrzaniem zycia.
+          */}
+          <button
+            type="button"
+            disabled={processBusy !== null || !worker.built}
+            onClick={() => sendProcess('restart')}
+          >
+            {processBusy === 'restart' ? PROCESS_PENDING.restart : 'Restart'}
           </button>
 
           <span className="faint">
-            {worker.running
-              ? 'Zatrzymanie domyka biezaca sesje, moze potrwac kilkanascie sekund.'
-              : 'Panel uruchamia workera obok siebie, na tej samej maszynie.'}
+            {processBusy === 'restart'
+              ? 'Restart domyka sesje i stawia proces od nowa, moze potrwac do minuty.'
+              : worker.running
+                ? 'Zatrzymanie domyka biezaca sesje, moze potrwac kilkanascie sekund.'
+                : 'Panel uruchamia workera obok siebie, na tej samej maszynie.'}
           </span>
         </div>
+
+        {worker.running && processBusy === null && (
+          <div className="status-detail">
+            Restartem wczytasz zmiany z pliku <span className="mono">.env</span> - godziny pracy,
+            limity i powiadomienia worker czyta wylacznie przy starcie.
+          </div>
+        )}
       </div>
 
       <div className="card">

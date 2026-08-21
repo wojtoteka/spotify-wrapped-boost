@@ -38,6 +38,20 @@ const EnvSchema = z.object({
   SPOTIFY_EMAIL: z.string().trim().min(3, 'SPOTIFY_EMAIL jest wymagany').email('SPOTIFY_EMAIL musi byc poprawnym adresem e-mail'),
   SPOTIFY_PASSWORD: text(''),
 
+  // kontrola przez Web API Spotify, drugie zrodlo prawdy o odtwarzaniu
+  SPOTIFY_API_ENABLED: boolish(false),
+  SPOTIFY_CLIENT_ID: text(''),
+  SPOTIFY_CLIENT_SECRET: text(''),
+  SPOTIFY_REFRESH_TOKEN: text(''),
+  SPOTIFY_REDIRECT_URI: text('http://127.0.0.1:8888/callback'),
+  // co ile minut pytac Spotify o stan odtwarzania w trakcie sesji
+  SPOTIFY_API_CHECK_MINUTES: numeric(5).pipe(z.number().int().min(1).max(120)),
+  // ile minut ciszy w historii Spotify wolno uznac za normalne opoznienie
+  SPOTIFY_API_SCROBBLE_GRACE_MINUTES: numeric(25).pipe(z.number().int().min(5).max(240)),
+  // po ilu potwierdzonych problemach z rzedu przerwac sesje i wstac od nowa
+  SPOTIFY_API_FAIL_LIMIT: numeric(3).pipe(z.number().int().min(1).max(20)),
+  SPOTIFY_API_AUTO_RECOVER: boolish(true),
+
   // przegladarka
   HEADLESS: boolish(false),
   // Windows: okno Chrome zjezdza poza ekran i znika z paska zadan.
@@ -190,6 +204,37 @@ function assertConsistency(env: z.infer<typeof EnvSchema>): void {
   if (env.PANEL_HOST !== '127.0.0.1' && env.PANEL_HOST !== '0.0.0.0' && env.PANEL_HOST !== 'localhost') {
     throw new ConfigError(
       `PANEL_HOST musi byc 127.0.0.1 (tylko lokalnie) albo 0.0.0.0 (z sieci), a jest "${env.PANEL_HOST}"`,
+    );
+  }
+
+  // kontrola przez Web API wymaga kompletu trzech kluczy; brak ktoregokolwiek
+  // znaczy, ze `npm run spotify:auth` nie zostal jeszcze przeprowadzony do konca
+  if (env.SPOTIFY_API_ENABLED) {
+    const missing = (
+      [
+        ['SPOTIFY_CLIENT_ID', env.SPOTIFY_CLIENT_ID],
+        ['SPOTIFY_CLIENT_SECRET', env.SPOTIFY_CLIENT_SECRET],
+        ['SPOTIFY_REFRESH_TOKEN', env.SPOTIFY_REFRESH_TOKEN],
+      ] as const
+    )
+      .filter(([, value]) => value === '')
+      .map(([name]) => name);
+
+    if (missing.length > 0) {
+      throw new ConfigError(
+        `SPOTIFY_API_ENABLED=true wymaga uzupelnienia: ${missing.join(', ')}.\n` +
+          'Zaloz aplikacje na https://developer.spotify.com/dashboard (Redirect URI: ' +
+          `${env.SPOTIFY_REDIRECT_URI}), wpisz jej klucze do .env i uruchom:  npm run spotify:auth`,
+      );
+    }
+  }
+
+  // adres powrotny musi byc petla zwrotna z jawnym IP, Spotify nie przyjmuje
+  // juz ani "localhost", ani zwyklego http na obcym hoscie
+  if (!/^https:\/\//i.test(env.SPOTIFY_REDIRECT_URI) && !/^http:\/\/127\.0\.0\.1(:\d+)?\//.test(env.SPOTIFY_REDIRECT_URI)) {
+    throw new ConfigError(
+      `SPOTIFY_REDIRECT_URI musi byc adresem https albo petla zwrotna http://127.0.0.1:PORT/..., ` +
+        `a jest "${env.SPOTIFY_REDIRECT_URI}". Spotify odrzuca "localhost".`,
     );
   }
 

@@ -102,6 +102,27 @@ export const STATE_LABELS: Record<string, string> = {
   stopped: 'Zatrzymany',
 };
 
+/**
+ * Werdykt kontroli przez Web API Spotify po polsku.
+ * Kazdy podpis odpowiada na jedno pytanie: czy Spotify potwierdza to,
+ * co worker robi w przegladarce.
+ */
+export const HEALTH_LABELS: Record<string, string> = {
+  ok: 'Spotify potwierdza odtwarzanie',
+  warn: 'Zastrzezenia',
+  bad: 'Spotify nie potwierdza odtwarzania',
+  unknown: 'Brak kontaktu z Web API',
+  off: 'Kontrola wylaczona',
+};
+
+export const HEALTH_TONE: Record<string, 'good' | 'idle' | 'warn' | 'bad'> = {
+  ok: 'good',
+  warn: 'warn',
+  bad: 'bad',
+  unknown: 'idle',
+  off: 'idle',
+};
+
 /** Kolor kropki przy statusie, klasa CSS, nie inline style. */
 export const STATE_TONE: Record<string, 'good' | 'idle' | 'warn' | 'bad'> = {
   starting: 'idle',

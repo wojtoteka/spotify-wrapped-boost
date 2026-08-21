@@ -99,6 +99,15 @@ export interface StatusSnapshot {
   listenedTodayMinutes: number;
   dailyLimitMinutes: number;
   sessionsToday: number;
+  /**
+   * Werdykt kontroli przez Web API Spotify ('ok' | 'warn' | 'bad' |
+   * 'unknown' | 'off'). Odpowiada na inne pytanie niz `state`: tamten mowi,
+   * co program ROBI, ten - czy Spotify to potwierdza.
+   */
+  healthState: string;
+  healthDetail: string;
+  /** Kiedy odbyla sie ostatnia kontrola; `null`, gdy zadnej jeszcze nie bylo. */
+  healthCheckedAt: Date | null;
 }
 
 /** Polecenie sterujace ustawione z panelu. */

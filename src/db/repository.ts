@@ -234,7 +234,9 @@ export class DbRecorder implements Recorder {
               SET state = ?, detail = ?, playlist_name = ?, device_name = ?,
                   track_title = ?, track_artist = ?, phase_ends_at = ?,
                   listened_today_minutes = ?, daily_limit_minutes = ?,
-                  sessions_today = ?, pid = ?, updated_at = NOW()
+                  sessions_today = ?, pid = ?,
+                  health_state = ?, health_detail = ?, health_checked_at = ?,
+                  updated_at = NOW()
             WHERE id = 1`,
           [
             snapshot.state,
@@ -248,6 +250,9 @@ export class DbRecorder implements Recorder {
             snapshot.dailyLimitMinutes,
             snapshot.sessionsToday,
             process.pid,
+            snapshot.healthState.slice(0, 16),
+            snapshot.healthDetail.slice(0, 255),
+            snapshot.healthCheckedAt,
           ],
         );
       },

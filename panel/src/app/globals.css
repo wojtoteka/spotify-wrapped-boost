@@ -444,6 +444,33 @@ h3 {
   margin-top: 2px;
 }
 
+/*
+  Kontrola przez Web API Spotify. Osobny wiersz w karcie stanu, bo odpowiada
+  na inne pytanie niz cala reszta: nie "co program robi", tylko "czy Spotify
+  to potwierdza". Celowo drobniejsza od stanu glownego - to druga opinia,
+  a nie naglowek.
+*/
+.health {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+
+.health-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.health-detail {
+  font-size: 13px;
+  color: var(--ink-2);
+  margin-top: 3px;
+  max-width: 68ch;
+}
+
 /* ==========================================  paski postepu i slupki dnia  */
 
 .meter {

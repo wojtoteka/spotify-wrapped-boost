@@ -67,6 +67,18 @@ export const panelEnv = {
     jitterMinutes: number('ACTIVE_HOURS_JITTER_MINUTES', 0),
   },
 
+  /**
+   * Kontrola przez Web API Spotify. Klucze zostaja w .env, panel pokazuje
+   * wylacznie to, czy kontrola w ogole dziala i jak czesto pyta.
+   */
+  spotifyApi: {
+    enabled: bool('SPOTIFY_API_ENABLED', false),
+    checkMinutes: number('SPOTIFY_API_CHECK_MINUTES', 5),
+    scrobbleGraceMinutes: number('SPOTIFY_API_SCROBBLE_GRACE_MINUTES', 25),
+    failLimit: number('SPOTIFY_API_FAIL_LIMIT', 3),
+    autoRecover: bool('SPOTIFY_API_AUTO_RECOVER', true),
+  },
+
   /** Powiadomienia webhook. Sam adres zostaje w .env, panel pokazuje sam fakt. */
   webhook: {
     enabled: bool('WEBHOOK_ENABLED', false),
