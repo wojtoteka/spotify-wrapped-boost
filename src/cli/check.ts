@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import { ConfigError, loadEnv } from '../config/env.js';
 import { loadPlaylists } from '../config/playlists.js';
-import { testConnection } from '../db/pool.js';
+import { closePool, testConnection } from '../db/pool.js';
 import { PlaylistPicker } from '../core/picker.js';
 import { DEVICE_PERSONAS } from '../core/persona.js';
 import { createSpotifyApi } from '../core/spotify-api.js';
@@ -242,6 +242,12 @@ async function main(): Promise<void> {
     } else {
       console.log(`${OK}Baza danych odpowiada (${env.DB_HOST}:${env.DB_PORT}/${env.DB_NAME})`);
     }
+
+    // Pula zostaje otwarta po tescie, a polaczenie z wlaczonym keepAlive trzyma
+    // petle zdarzen przy zyciu. Bez tego zamkniecia `npm run check` wypisywal
+    // caly raport i NIE WRACAL do terminala - widac to bylo dopiero wtedy, gdy
+    // baza faktycznie odpowiada, bo sciezka bledu konczyla proces sama.
+    await closePool();
   } else {
     console.log(`${OK}Baza wylaczona, historia odtwarzania nie bedzie zapisywana`);
   }

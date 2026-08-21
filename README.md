@@ -649,6 +649,16 @@ urządzenia.
 
 ## Rozwiązywanie problemów
 
+**Panel nie loguje, w konsoli `CallbackRouteError` i `connect ETIMEDOUT`**
+Panel trzyma konta w tej samej bazie co historię odtwarzania, więc bez niej
+nie ma kogo zalogować. Sprawdź `npm run check` - wiersz „Panel i baza danych"
+poda konkretny powód. Najczęstsza przyczyna to nieaktualny `DB_HOST`: jeśli
+baza stoi na maszynie wirtualnej Hyper-V, jej adres IP zmienia się po każdym
+restarcie hosta. Wpisz w `.env` nazwę zamiast adresu, np.
+`DB_HOST=debian.mshome.net` - Hyper-V rejestruje maszyny pod tą końcówką i
+nazwa działa niezależnie od tego, jaki adres akurat przydzielił DHCP.
+Po zmianie `.env` zrestartuj panel, bo zmienne czyta raz przy starcie.
+
 **Muzyka nie startuje, w logach `Nie udalo sie uruchomic odtwarzania`**
 Zajrzyj do linii zaraz po zalogowaniu. Program sam testuje DRM i wypisuje
 `Widevine dziala (com.widevine.alpha)` albo błąd z powodem.
