@@ -89,8 +89,40 @@ const OUTAGE_AFTER_FAILURES = 2;
 /** Jak dlugo trwa jedno okno milczenia, zanim sprobujemy bazy ponownie. */
 const OUTAGE_WINDOW_MS = 60_000;
 
+/**
+ * To samo dla bledu, ktory sam sie nie naprawi.
+ * Dobijanie sie co minute do kolumny, ktorej nie ma, niczego nie zmieni,
+ * a zasypuje log i Discorda. Rzadsze proby wystarcza, zeby program wrocil
+ * do zycia zaraz po tym, jak ktos uruchomi migracje.
+ */
+const SCHEMA_OUTAGE_WINDOW_MS = 5 * 60_000;
+
 /** Jak czesto przypominac w logu, ze awaria bazy nadal trwa. */
 const OUTAGE_NOTICE_MS = 5 * 60_000;
+
+/**
+ * Bledy, ktore nie sa awaria lacznosci i nie mina same.
+ *
+ * Rozroznienie jest tu wazne, bo prowadzi do zupelnie innego dzialania.
+ * "Nie moge sie polaczyc" znaczy: czekaj, pewnie wroci. "Unknown column
+ * health_state" znaczy: schemat jest starszy niz kod, uruchom migracje.
+ * Wrzucone do jednego worka daja komunikat, ktory wysyla szukajacego
+ * w zla strone - pod adres bazy, ktora przeciez odpowiada.
+ */
+const PERMANENT_DB_ERRORS: Record<string, string> = {
+  ER_BAD_FIELD_ERROR: 'Schemat bazy jest starszy niz kod, brakuje kolumny. Uruchom:  npm run db:init',
+  ER_NO_SUCH_TABLE: 'Brakuje tabeli. Uruchom:  npm run db:init',
+  ER_BAD_DB_ERROR: 'Nie ma takiej bazy. Sprawdz DB_NAME w .env i uruchom:  npm run db:init',
+  ER_ACCESS_DENIED_ERROR: 'Baza odrzucila dane logowania. Sprawdz DB_USER i DB_PASSWORD w .env.',
+  ER_DBACCESS_DENIED_ERROR: 'Uzytkownik nie ma praw do tej bazy. Sprawdz uprawnienia DB_USER.',
+  ER_PARSE_ERROR: 'Baza nie zrozumiala zapytania, prawdopodobnie za stara wersja serwera.',
+};
+
+/** Rada dla bledu, ktorego nie warto ponawiac; null dla zwyklej awarii lacznosci. */
+function permanentProblem(err: unknown): string | null {
+  const code = (err as { code?: string } | null)?.code;
+  return (code && PERMANENT_DB_ERRORS[code]) ?? null;
+}
 
 export class DbRecorder implements Recorder {
   /** Do kiedy pomijamy zapytania, bo baza i tak nie odpowiada. */
@@ -104,6 +136,9 @@ export class DbRecorder implements Recorder {
 
   /** Kiedy ostatnio powiedzielismy w logu, ze awaria trwa. */
   private lastNoticeAt = 0;
+
+  /** Rada dla awarii, ktora nie minie sama; null przy zwyklym braku lacznosci. */
+  private outageRemedy: string | null = null;
 
   constructor(
     private readonly env: Env,
@@ -156,6 +191,7 @@ export class DbRecorder implements Recorder {
     const downtime = Math.round((Date.now() - this.outageSince) / 1000);
     this.outageSince = 0;
     this.lastNoticeAt = 0;
+    this.outageRemedy = null;
     this.log.info(`Baza danych znowu odpowiada (przerwa trwala ${downtime} s)`);
     this.notifier.notify({
       level: 'warn',
@@ -170,6 +206,7 @@ export class DbRecorder implements Recorder {
   private registerFailure(operation: string, err: unknown): void {
     this.failuresInRow += 1;
     const detail = err instanceof Error ? err.message : String(err);
+    const remedy = permanentProblem(err);
 
     if (this.failuresInRow < OUTAGE_AFTER_FAILURES) {
       this.log.warn(`Baza danych: ${operation} nie powiodlo sie`, err);
@@ -178,7 +215,8 @@ export class DbRecorder implements Recorder {
 
     const first = this.outageSince === 0;
     if (first) this.outageSince = Date.now();
-    this.outageUntil = Date.now() + OUTAGE_WINDOW_MS;
+    this.outageRemedy = remedy;
+    this.outageUntil = Date.now() + (remedy ? SCHEMA_OUTAGE_WINDOW_MS : OUTAGE_WINDOW_MS);
 
     if (!first) {
       this.noticeOutage();
@@ -186,21 +224,32 @@ export class DbRecorder implements Recorder {
     }
 
     this.lastNoticeAt = Date.now();
-    this.log.warn(
-      `Baza danych nie odpowiada (${this.address}), przy operacji "${operation}": ${detail}. ` +
-        `Odtwarzanie idzie dalej, zapytania wstrzymane na ${OUTAGE_WINDOW_MS / 1000} s.`,
-    );
+
+    if (remedy) {
+      // Baza ODPOWIADA, tylko nie rozumie zapytania. Mowienie tu "nie odpowiada"
+      // kaze szukac zerwanej sieci zamiast uruchomic migracje.
+      this.log.error(
+        `Baza danych odrzuca zapytania (${this.address}), przy operacji "${operation}": ` +
+          `${detail}. ${remedy}`,
+      );
+    } else {
+      this.log.warn(
+        `Baza danych nie odpowiada (${this.address}), przy operacji "${operation}": ${detail}. ` +
+          `Odtwarzanie idzie dalej, zapytania wstrzymane na ${OUTAGE_WINDOW_MS / 1000} s.`,
+      );
+    }
 
     // Odtwarzanie leci dalej, ale panel od tej chwili pokazuje nieprawde:
     // status stoi w miejscu, a historia sesji nie przyrasta. To warto
     // zobaczyc na Discordzie, a nie odkryc po tygodniu w pustych statystykach.
     this.notifier.notify({
-      level: 'warn',
-      kind: 'db_error',
-      title: 'Baza danych nie odpowiada',
+      level: remedy ? 'error' : 'warn',
+      kind: remedy ? 'db_schema' : 'db_error',
+      title: remedy ? 'Baza danych odrzuca zapytania' : 'Baza danych nie odpowiada',
       message:
         `Operacja "${operation}" nie powiodla sie. Odtwarzanie dziala dalej, ale panel ` +
-        'i statystyki nie dostaja nowych danych.',
+        'i statystyki nie dostaja nowych danych.' +
+        (remedy ? `\n\n${remedy}` : ''),
       fields: { Baza: this.address, Blad: detail.slice(0, 900) },
     });
   }
@@ -212,6 +261,15 @@ export class DbRecorder implements Recorder {
 
     this.lastNoticeAt = now;
     const minutes = Math.round((now - this.outageSince) / 60_000);
+
+    if (this.outageRemedy) {
+      this.log.error(
+        `Baza danych odrzuca zapytania od ${minutes} min (${this.address}). ` +
+          `Samo nie przejdzie. ${this.outageRemedy}`,
+      );
+      return;
+    }
+
     this.log.warn(
       `Baza danych milczy od ${minutes} min (${this.address}). Program gra dalej, ` +
         'panel i statystyki czekaja na jej powrot.',

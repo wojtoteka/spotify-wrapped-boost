@@ -659,6 +659,18 @@ restarcie hosta. Wpisz w `.env` nazwę zamiast adresu, np.
 nazwa działa niezależnie od tego, jaki adres akurat przydzielił DHCP.
 Po zmianie `.env` zrestartuj panel, bo zmienne czyta raz przy starcie.
 
+**Panel stoi w miejscu, w logach `Unknown column` albo `doesn't exist`**
+Baza odpowiada, ale ma starszy schemat niż kod - najczęściej po aktualizacji
+projektu, która dołożyła kolumnę. Worker gra dalej, tylko nie ma gdzie zapisać
+statusu, więc panel zamarza na ostatniej migawce. Naprawa to jedno polecenie,
+bezpieczne przy każdym powtórzeniu:
+
+```bash
+npm run db:init
+```
+
+Worker podniesie się sam w ciągu kilku minut, bez restartu.
+
 **Muzyka nie startuje, w logach `Nie udalo sie uruchomic odtwarzania`**
 Zajrzyj do linii zaraz po zalogowaniu. Program sam testuje DRM i wypisuje
 `Widevine dziala (com.widevine.alpha)` albo błąd z powodem.
