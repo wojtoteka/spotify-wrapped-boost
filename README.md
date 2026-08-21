@@ -425,7 +425,7 @@ Dzięki temu kafelki pokazują prawdę w trakcie dwugodzinnej sesji, a nagłe ub
 procesu nie zabiera ze sobą całego jej dorobku. Sesja porzucona przez ubity
 proces zostaje domknięta przy następnym starcie workera i dostaje `aborted`.
 Sam pulpit odświeża się w tle: stan aplikacji co 5 sekund, kafelki i tabela
-sesji co 30 sekund.
+sesji co 15 sekund.
 
 **Statystyki**, łącznie przesłuchane minuty w przeliczeniu na godziny i dni,
 najczęściej odtwarzane utwory i playlisty, podział na urządzenia, słupki dzień

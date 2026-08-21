@@ -111,7 +111,7 @@ export default async function DashboardPage() {
         </p>
       </div>
 
-      <AutoRefresh seconds={30} />
+      <AutoRefresh seconds={15} />
       <LiveStatus initial={{ status, control, process: workerProcess }} />
 
       <div className="rail">

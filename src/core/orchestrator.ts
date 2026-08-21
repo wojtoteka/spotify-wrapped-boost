@@ -213,6 +213,45 @@ export class Orchestrator {
   // ------------------------------------------------------------------ bramki
 
   /**
+   * Czy panel zada teraz pauzy. Pauza z zegarem, ktorej czas minal,
+   * juz nie obowiazuje.
+   */
+  private async pauseRequested(): Promise<boolean> {
+    const control = await this.recorder.readControl();
+    if (control.mode !== 'pause') return false;
+    return control.pausedUntil === null || control.pausedUntil.getTime() > Date.now();
+  }
+
+  /**
+   * Sen w trakcie sesji, przerywany pauza z panelu.
+   *
+   * Sprawdzenia stanu odtwarzania dziela od siebie dziesiatki sekund
+   * (HEALTH_CHECK_*), wiec pojedynczy dlugi sen oznaczalby, ze pauza z panelu
+   * czeka nawet dwie minuty, mimo ze CONTROL_POLL_SECONDS obiecuje kilkanascie.
+   * Dlatego spimy kawalkami i miedzy nimi zagladamy do tabeli control.
+   *
+   * Zwraca faktycznie przespany czas, bo z niego liczone sa minuty sesji.
+   */
+  private async waitInSession(
+    totalMs: number,
+  ): Promise<{ elapsedMs: number; pauseRequested: boolean }> {
+    const startedAt = Date.now();
+    const deadline = startedAt + totalMs;
+    const pollMs = this.env.CONTROL_POLL_SECONDS * SECOND;
+
+    while (Date.now() < deadline && !this.signal.aborted) {
+      await sleep(Math.min(pollMs, deadline - Date.now()), this.signal);
+      if (this.signal.aborted) break;
+
+      if (await this.pauseRequested()) {
+        return { elapsedMs: Date.now() - startedAt, pauseRequested: true };
+      }
+    }
+
+    return { elapsedMs: Date.now() - startedAt, pauseRequested: false };
+  }
+
+  /**
    * Sprawdza polecenie z panelu.
    * Zwraca true, gdy program ma teraz stac.
    */
@@ -384,13 +423,16 @@ export class Orchestrator {
 
   // ------------------------------------------------------------------- sesja
 
-  /** Rozpoczyna odtwarzanie playlisty i pilnuje go przez zadany czas. */
+  /**
+   * Rozpoczyna odtwarzanie playlisty i pilnuje go przez zadany czas.
+   * Zwraca powod zakonczenia sesji, bo od niego zalezy, co robi petla dalej.
+   */
   private async runSession(
     player: SpotifyPlayer,
     playlist: Playlist,
     persona: DevicePersona,
     minutes: number,
-  ): Promise<void> {
+  ): Promise<string> {
     const counters = emptyCounters();
     const endsAt = Date.now() + minutes * MINUTE;
 
@@ -409,7 +451,7 @@ export class Orchestrator {
         'device_conflict',
         'Sesja pominieta, odtwarzania nie udalo sie przeniesc na web player',
       );
-      return;
+      return 'device_conflict';
     }
 
     if (!(await player.startPlayback())) {
@@ -460,17 +502,16 @@ export class Orchestrator {
 
     while (Date.now() < endsAt && !this.signal.aborted) {
       // panel ma prawo przerwac sesje w dowolnym momencie
-      const control = await this.recorder.readControl();
-      if (control.mode === 'pause' && (!control.pausedUntil || control.pausedUntil.getTime() > Date.now())) {
+      if (await this.pauseRequested()) {
         endReason = 'paused_manual';
         break;
       }
 
-      const waitMs = Math.min(
+      const plannedMs = Math.min(
         randomInt(this.env.HEALTH_CHECK_MIN_SECONDS, this.env.HEALTH_CHECK_MAX_SECONDS) * SECOND,
         Math.max(1_000, endsAt - Date.now()),
       );
-      await sleep(waitMs, this.signal);
+      const { elapsedMs: waitMs, pauseRequested } = await this.waitInSession(plannedMs);
       if (this.signal.aborted) {
         endReason = 'aborted';
         break;
@@ -508,6 +549,13 @@ export class Orchestrator {
             throw new PlaybackError('Trzy nieudane proby wznowienia odtwarzania z rzedu');
           }
         }
+      }
+
+      // Pauza przerwala sen w polowie. Minuty sa juz policzone wyzej, wiec
+      // konczymy sesje dopiero teraz, nie tracac przegranego czasu.
+      if (pauseRequested) {
+        endReason = 'paused_manual';
+        break;
       }
 
       // --- rozpoznanie zmiany utworu -------------------------------------
@@ -566,6 +614,8 @@ export class Orchestrator {
       `Koniec sesji (${endReason}): ${Math.round(counters.playedSeconds / 60)} min, ` +
         `${counters.skips} pominiec, ${counters.seeks} przewiniec, ${counters.microPauses} przerw`,
     );
+
+    return endReason;
   }
 
   /** Przerwa miedzy sesjami. */
@@ -630,7 +680,15 @@ export class Orchestrator {
       return;
     }
 
-    await this.runSession(player, playlist, persona, minutes);
+    const endReason = await this.runSession(player, playlist, persona, minutes);
+
+    // Po pauzie z panelu dluga przerwa byla by nie na miejscu: program
+    // wygladalby na spiacego z wlasnej woli, a wznowienie z panelu nie mialoby
+    // czego przerwac (sleepInterruptible budzi sie tylko ze stanu
+    // paused_manual). Wracamy wiec na poczatek obiegu, gdzie handleManualPause
+    // pokaze wstrzymanie i zareaguje na wznowienie w ciagu CONTROL_POLL_SECONDS.
+    if (endReason === 'paused_manual') return;
+
     await this.takeBreak();
   }
 
