@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { currentUser } from '@/lib/guard';
 import { getControl } from '@/lib/control';
 import { getWorkerStatus } from '@/lib/stats';
+import { readWorkerProcess } from '@/lib/worker';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +14,8 @@ export async function GET() {
 
   try {
     const [status, control] = await Promise.all([getWorkerStatus(), getControl()]);
-    return NextResponse.json({ status, control });
+    // stan procesu czytany jest z pliku blokady, wiec nie dotyka bazy
+    return NextResponse.json({ status, control, process: readWorkerProcess() });
   } catch (err) {
     return NextResponse.json({ error: (err as Error).message }, { status: 500 });
   }

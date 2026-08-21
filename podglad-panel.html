@@ -749,17 +749,15 @@ button.danger {
   min-height: 100vh;
   display: flex;
   align-items: center;
+  justify-content: center;
   padding: 40px 20px;
 }
 
-/*
-  Pudelko logowania stoi po lewej, nie na srodku. Wyrownanie do lewej
-  jest tu naturalne: czyta sie od lewej krawedzi, tak jak formularz.
-*/
+/* Pudelko logowania stoi na srodku ekranu, w pionie i w poziomie. */
 .signin-box {
   width: 100%;
   max-width: 380px;
-  margin-left: max(20px, 12vw);
+  margin: 0 auto;
   background: var(--card);
   border: 1px solid var(--line);
   border-left: var(--bar) solid var(--accent);
@@ -788,10 +786,7 @@ button.danger {
 }
 
 @media (max-width: 700px) {
-  .signin-box {
-    margin-left: 0;
-  }
-
+  /* na niskich ekranach formularz ma byc pod reka, a nie zepchniety na dol */
   .signin-page {
     align-items: flex-start;
   }
@@ -974,6 +969,24 @@ footer.foot {
       <div style="margin-top:16px">
         <div class="status-detail" style="margin-top:0">Dzisiaj: 5 h 12 min z 10 h (4 sesji)</div>
         <div class="meter"><div class="meter-fill" style="width:52%"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Proces</h2>
+        <p>to samo, co npm start i Ctrl+C w terminalu</p>
+      </div>
+
+      <div class="status-line">
+        <span class="dot dot-good"></span>
+        Uruchomiony, PID 17944
+      </div>
+
+      <div class="button-row" style="margin-top:16px">
+        <button type="button" class="primary" disabled>Uruchom</button>
+        <button type="button">Zatrzymaj</button>
+        <span class="faint">Zatrzymanie domyka biezaca sesje, moze potrwac kilkanascie sekund.</span>
       </div>
     </div>
 

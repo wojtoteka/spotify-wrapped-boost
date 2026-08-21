@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/guard';
 import { databaseReachable } from '@/lib/db';
 import { getControl } from '@/lib/control';
 import { getRecentSessions, getTotals, getWorkerStatus } from '@/lib/stats';
+import { readWorkerProcess } from '@/lib/worker';
 import { readStateFile } from '@/lib/logs';
 import { panelEnv } from '@/lib/env';
 import { LiveStatus } from '@/components/LiveStatus';
@@ -68,6 +69,9 @@ export default async function DashboardPage() {
     readStateFile(),
   ]);
 
+  // stan procesu czytany jest z pliku blokady workera, bez udzialu bazy
+  const workerProcess = readWorkerProcess();
+
   // Godziny pracy i cisza nocna opisuja te sama doba z dwoch stron i wykluczaja
   // sie wzajemnie, wiec panel pokazuje wylacznie to okno, ktore faktycznie dziala.
   const { activeHours, webhook } = panelEnv;
@@ -106,7 +110,7 @@ export default async function DashboardPage() {
         </p>
       </div>
 
-      <LiveStatus initial={{ status, control }} />
+      <LiveStatus initial={{ status, control, process: workerProcess }} />
 
       <div className="rail">
         <div className="tile">

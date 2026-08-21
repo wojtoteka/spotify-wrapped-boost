@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Control } from '@/lib/control';
 import type { WorkerStatus } from '@/lib/stats';
+import type { WorkerProcess } from '@/lib/worker';
 import {
   STATE_LABELS,
   STATE_TONE,
@@ -14,6 +15,7 @@ import {
 interface Payload {
   status: WorkerStatus | null;
   control: Control;
+  process: WorkerProcess;
 }
 
 /** Gotowe dlugosci pauzy, reszta idzie przez pole "wlasny czas". */
@@ -30,6 +32,10 @@ export function LiveStatus({ initial }: { initial: Payload }) {
   const [error, setError] = useState<string | null>(null);
   const [customMinutes, setCustomMinutes] = useState('');
   const [reason, setReason] = useState('');
+  // start procesu bywa dlugi (worker sprawdza konfiguracje, zaklada blokade),
+  // wiec ma wlasny wskaznik zajetosci, niezalezny od przyciskow pauzy
+  const [processBusy, setProcessBusy] = useState<'start' | 'stop' | null>(null);
+  const [processError, setProcessError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -73,7 +79,28 @@ export function LiveStatus({ initial }: { initial: Payload }) {
     }
   }
 
-  const { status, control } = data;
+  /** Uruchomienie albo zatrzymanie samego procesu workera. */
+  async function sendProcess(action: 'start' | 'stop') {
+    setProcessBusy(action);
+    setProcessError(null);
+    try {
+      const response = await fetch('/api/worker', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+
+      const body = (await response.json()) as { error?: string };
+      if (!response.ok) setProcessError(body.error ?? 'Nie udalo sie wykonac polecenia');
+      await refresh();
+    } catch (err) {
+      setProcessError((err as Error).message);
+    } finally {
+      setProcessBusy(null);
+    }
+  }
+
+  const { status, control, process: worker } = data;
   const tone = status ? (STATE_TONE[status.state] ?? 'idle') : 'bad';
   const label = status ? (STATE_LABELS[status.state] ?? status.state) : 'Brak kontaktu';
 
@@ -84,11 +111,16 @@ export function LiveStatus({ initial }: { initial: Payload }) {
 
   return (
     <>
-      {status && !status.alive && (
+      {/*
+        Milczacy worker znaczy co innego, gdy proces stoi (to normalne, wlasnie
+        go zatrzymano), a co innego, gdy proces dziala i mimo to nie pisze -
+        wtedy naprawde cos jest nie tak.
+      */}
+      {status && !status.alive && worker.running && (
         <div className="note note-bad">
-          Worker nie odzywa sie od {formatDateTime(status.updatedAt)}. Sprawdz, czy proces dziala
-          (<span className="mono">pm2 status</span> albo{' '}
-          <span className="mono">systemctl status spotify-wrapped-boost</span>).
+          Proces dziala (PID {worker.pid}), ale nie zapisal stanu od{' '}
+          {formatDateTime(status.updatedAt)}. Zajrzyj do <span className="mono">logow</span> albo
+          zatrzymaj i uruchom go ponownie.
         </div>
       )}
 
@@ -147,6 +179,53 @@ export function LiveStatus({ initial }: { initial: Payload }) {
             </div>
           </div>
         )}
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <h2>Proces</h2>
+          <p>to samo, co npm start i Ctrl+C w terminalu</p>
+        </div>
+
+        {processError && <div className="note note-bad">{processError}</div>}
+
+        {!worker.built && (
+          <div className="note note-warn">
+            Worker nie jest zbudowany, brakuje pliku <span className="mono">dist/index.js</span>.
+            {'\n'}Zbuduj go w katalogu glownym projektu:{' '}
+            <span className="mono">npm run build</span>
+          </div>
+        )}
+
+        <div className="status-line">
+          <span className={`dot dot-${worker.running ? 'good' : 'idle'}`} aria-hidden />
+          {worker.running ? `Uruchomiony, PID ${worker.pid}` : 'Zatrzymany'}
+        </div>
+
+        <div className="button-row" style={{ marginTop: '16px' }}>
+          <button
+            type="button"
+            className="primary"
+            disabled={processBusy !== null || worker.running || !worker.built}
+            onClick={() => sendProcess('start')}
+          >
+            {processBusy === 'start' ? 'Uruchamiam...' : 'Uruchom'}
+          </button>
+
+          <button
+            type="button"
+            disabled={processBusy !== null || !worker.running}
+            onClick={() => sendProcess('stop')}
+          >
+            {processBusy === 'stop' ? 'Zatrzymuje...' : 'Zatrzymaj'}
+          </button>
+
+          <span className="faint">
+            {worker.running
+              ? 'Zatrzymanie domyka biezaca sesje, moze potrwac kilkanascie sekund.'
+              : 'Panel uruchamia workera obok siebie, na tej samej maszynie.'}
+          </span>
+        </div>
       </div>
 
       <div className="card">

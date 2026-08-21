@@ -1,0 +1,219 @@
+/**
+ * Uruchamianie i zatrzymywanie procesu workera z panelu.
+ *
+ * To jedyne miejsce, w ktorym panel wychodzi poza baze danych i dotyka
+ * bezposrednio systemu operacyjnego. Reszta sterowania (pauza, wznowienie)
+ * idzie przez tabele `control`, bo dziala nawet wtedy, gdy panel i worker
+ * stoja na roznych maszynach. Start procesu z natury tak nie umie: panel
+ * moze uruchomic wylacznie workera stojacego obok siebie, na tym samym
+ * systemie plikow.
+ *
+ * Zrodlem prawdy o tym, czy worker dziala, jest ten sam plik blokady
+ * (data/worker.lock), ktorego worker uzywa do pilnowania pojedynczej
+ * instancji. Dzieki temu panel i worker nigdy nie maja dwoch roznych zdan
+ * na temat tego, czy proces zyje.
+ */
+import 'server-only';
+import { spawn } from 'node:child_process';
+import { existsSync, openSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { panelEnv } from './env';
+import { execute } from './db';
+
+/** Panel dziala z katalogu panel/, projekt workera lezy pietro wyzej. */
+const projectRoot = resolve(process.cwd(), '..');
+
+/** Dokladnie to, co uruchamia `npm start` w katalogu glownym. */
+const entryFile = resolve(projectRoot, 'dist', 'index.js');
+
+const lockFile = resolve(panelEnv.dataDir, 'worker.lock');
+
+/**
+ * Wyjscie standardowe workera. Swoje logi worker pisze sam do LOG_FILE,
+ * ale bledy startu (zla konfiguracja, zajeta blokada) lecza na stdout,
+ * zanim logger w ogole wstanie. Bez tego pliku panel nie mialby czym
+ * wytlumaczyc nieudanego startu.
+ */
+const stdoutFile = resolve(panelEnv.dataDir, 'worker-stdout.log');
+
+export interface WorkerProcess {
+  running: boolean;
+  pid: number | null;
+  /** Czy worker jest zbudowany, bez dist/index.js nie ma czego uruchamiac. */
+  built: boolean;
+}
+
+/** Czy proces o danym PID nadal zyje. Ta sama logika co w util/lock.ts. */
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // EPERM oznacza, ze proces istnieje, ale nalezy do innego uzytkownika
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/** PID z pliku blokady albo null, gdy blokady nie ma lub jest nieczytelna. */
+function lockedPid(): number | null {
+  try {
+    const pid = Number.parseInt(readFileSync(lockFile, 'utf8').trim(), 10);
+    return Number.isInteger(pid) && pid > 0 ? pid : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Stan procesu workera widziany przez panel. */
+export function readWorkerProcess(): WorkerProcess {
+  const pid = lockedPid();
+  const running = pid !== null && isProcessAlive(pid);
+
+  return { running, pid: running ? pid : null, built: existsSync(entryFile) };
+}
+
+/** Wpis do dziennika zdarzen, zeby bylo wiadomo, kto ruszal procesem. */
+async function recordEvent(kind: string, message: string): Promise<void> {
+  try {
+    await execute('INSERT INTO events (level, kind, message) VALUES (?, ?, ?)', [
+      'info',
+      kind,
+      message.slice(0, 500),
+    ]);
+  } catch {
+    // dziennik jest wygoda, a nie warunkiem sterowania procesem -
+    // niedostepna baza nie moze blokowac zatrzymania workera
+  }
+}
+
+/** Czeka, az warunek bedzie spelniony; zwraca false po przekroczeniu czasu. */
+async function waitFor(check: () => boolean, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (check()) return true;
+    await new Promise((done) => setTimeout(done, 200));
+  }
+  return check();
+}
+
+/** Ostatnie linie wyjscia workera, do wytlumaczenia nieudanego startu. */
+async function tailStdout(lines = 6): Promise<string> {
+  try {
+    const text = await readFile(stdoutFile, 'utf8');
+    return text.trimEnd().split('\n').slice(-lines).join('\n');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Uruchamia workera, dokladnie tak jak `npm start`.
+ *
+ * Proces jest odlaczony (detached) i celowo przezywa panel: zamkniecie albo
+ * przeladowanie panelu nie moze zabijac grajacego workera.
+ */
+export async function startWorker(by: string): Promise<WorkerProcess> {
+  const current = readWorkerProcess();
+
+  if (current.running) {
+    throw new Error(`Worker juz dziala (PID ${current.pid}), nie ma czego uruchamiac.`);
+  }
+
+  if (!current.built) {
+    throw new Error(
+      'Brak pliku dist/index.js, worker nie jest zbudowany.\n' +
+        'Zbuduj go w katalogu glownym projektu:  npm run build',
+    );
+  }
+
+  // stdout i stderr do pliku; bez tego wyjscie odlaczonego procesu przepada
+  // i nieudany start byloby widac wylacznie jako "proces nie wstal"
+  const out = openSync(stdoutFile, 'a');
+
+  const child = spawn(process.execPath, [entryFile], {
+    cwd: projectRoot, // worker czyta .env, music.json i data/ ze sciezek wzglednych
+    detached: true,
+    stdio: ['ignore', out, out],
+    env: process.env,
+  });
+
+  let exitedEarly: number | null = null;
+  child.on('exit', (code) => {
+    exitedEarly = code ?? 0;
+  });
+
+  // worker zaklada blokade od razu po starcie, wiec jej pojawienie sie jest
+  // dowodem, ze proces przeszedl walidacje konfiguracji i faktycznie ruszyl
+  const started = await waitFor(() => exitedEarly !== null || readWorkerProcess().running, 15_000);
+
+  child.unref();
+
+  if (exitedEarly !== null) {
+    const reason = await tailStdout();
+    throw new Error(
+      `Worker zakonczyl sie zaraz po starcie (kod ${exitedEarly}).` +
+        (reason ? `\n\n${reason}` : '\nSzczegoly w data/worker-stdout.log'),
+    );
+  }
+
+  if (!started) {
+    throw new Error(
+      'Worker nie zglosil sie w ciagu 15 sekund. Sprawdz data/worker-stdout.log i logi aplikacji.',
+    );
+  }
+
+  const running = readWorkerProcess();
+  await recordEvent('panel_start', `Worker uruchomiony z panelu przez ${by} (PID ${running.pid})`);
+
+  return running;
+}
+
+/**
+ * Zatrzymuje workera.
+ *
+ * Na Linuksie SIGTERM uruchamia porzadne zamkniecie: worker domyka sesje,
+ * zapisuje statystyki i zwalnia blokade. Windows nie zna sygnalow i konczy
+ * proces natychmiast, wiec plik blokady zostaje po nim osierocony. To nie
+ * szkodzi: przy nastepnym starcie worker widzi martwy PID i przejmuje blokade.
+ */
+export async function stopWorker(by: string): Promise<WorkerProcess> {
+  const current = readWorkerProcess();
+
+  if (!current.running || current.pid === null) {
+    throw new Error('Worker nie dziala, nie ma czego zatrzymywac.');
+  }
+
+  const pid = current.pid;
+
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ESRCH') return readWorkerProcess(); // zdazyl sam zniknac
+    if (code === 'EPERM') {
+      throw new Error(
+        `Brak uprawnien do zatrzymania procesu ${pid}. ` +
+          'Worker nalezy do innego uzytkownika - zatrzymaj go tak, jak zostal uruchomiony.',
+      );
+    }
+    throw err;
+  }
+
+  // zamkniecie porzadne potrafi potrwac: worker domyka biezaca sesje
+  const stopped = await waitFor(() => !isProcessAlive(pid), 20_000);
+
+  if (!stopped) {
+    // ostatecznosc, gdy proces zawisl i nie reaguje na prosbe o zamkniecie
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // nawet nieudany SIGKILL nie zmienia tego, co panel ma teraz pokazac
+    }
+    await waitFor(() => !isProcessAlive(pid), 5_000);
+  }
+
+  await recordEvent('panel_stop', `Worker zatrzymany z panelu przez ${by} (PID ${pid})`);
+
+  return readWorkerProcess();
+}

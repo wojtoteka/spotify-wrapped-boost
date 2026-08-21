@@ -89,6 +89,12 @@ Wszystko idzie przez bazę: panel zapisuje polecenie do tabeli `control`,
 worker odpytuje ją co kilkanaście sekund. Dzięki temu polecenie przetrwa
 restart którejkolwiek ze stron, a panel nie musi wiedzieć, gdzie stoi worker.
 
+Jeden wyjątek to **uruchamianie i zatrzymywanie samego procesu** workera.
+Tego nie da się załatwić przez bazę - zatrzymany worker nie odpytuje niczego -
+więc panel robi to bezpośrednio: czyta plik blokady `data/worker.lock`, żeby
+wiedzieć, czy proces żyje, i startuje go tak samo jak `npm start`. Działa to
+tylko wtedy, gdy panel i worker stoją na **tej samej maszynie**.
+
 Plik `music.json` jest wspólny, panel go zapisuje, worker śledzi czas
 modyfikacji co 10 sekund i przeładowuje listę **bez restartu**.
 
@@ -120,9 +126,11 @@ rysować klatki i interfejs web playera potrafiłby zamarznąć.
 | MySQL / MariaDB | 8.0 / 10.5+ | tylko przy `PANEL=true` |
 | RAM | ~1 GB wolnego | Chrome plus panel |
 
-> **Uwaga o systemie plików:** panelu nie da się zbudować na wolumenie exFAT -
-> Next.js wywołuje `readlink`, którego exFAT nie obsługuje. Trzymaj projekt na
-> ext4 (Linux) albo NTFS (Windows).
+> **Uwaga o systemie plików:** na wolumenie exFAT (pendrive, dysk przenośny)
+> `readlink` zwraca `EISDIR` zamiast `EINVAL`, na czym potykał się build panelu.
+> Skrypty panelu doładowują poprawkę `panel/scripts/exfat-readlink-fix.cjs`,
+> więc build przechodzi także tam. Na dłuższą metę i tak lepiej trzymać projekt
+> na ext4 (Linux) albo NTFS (Windows) - exFAT jest wolny i nie zna uprawnień.
 
 ## Instalacja na VPS
 
@@ -398,6 +406,18 @@ i konto (`npm run panel:user -- e-mail hasło`).
 i urządzenie, licznik minut na tle limitu dobowego, ostatnie sesje oraz
 sterowanie: pauza na 5 / 10 / 30 / 60 minut, własny czas albo do odwołania,
 plus natychmiastowe wznowienie.
+
+Karta **Proces** uruchamia i zatrzymuje workera, czyli robi z przeglądarki to
+samo, co `npm start` i `Ctrl+C` w terminalu. Pokazuje PID działającego procesu,
+a przycisk startu jest nieaktywny, dopóki worker nie zostanie zbudowany
+(`npm run build`). Zatrzymanie wysyła `SIGTERM`, więc worker domyka bieżącą
+sesję i zapisuje statystyki; Windows nie zna sygnałów i kończy proces od razu,
+zostawiając osierocony plik blokady - następny start przejmuje go sam.
+Start i stop trafiają do dziennika zdarzeń razem z adresem osoby, która kliknęła.
+
+> Pod PM2 albo systemd zatrzymanie z panelu zadziała tylko na chwilę: nadzorca
+> zobaczy martwy proces i podniesie go z powrotem. Tam zatrzymuj workera
+> poleceniem `pm2 stop spotify-wrapped-boost`, a panelu używaj do pauzy.
 
 **Statystyki**, łącznie przesłuchane minuty w przeliczeniu na godziny i dni,
 najczęściej odtwarzane utwory i playlisty, podział na urządzenia, słupki dzień

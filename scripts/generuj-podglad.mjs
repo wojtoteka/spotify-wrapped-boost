@@ -318,6 +318,24 @@ const panelBody = `
 
     <div class="card">
       <div class="card-head">
+        <h2>Proces</h2>
+        <p>to samo, co npm start i Ctrl+C w terminalu</p>
+      </div>
+
+      <div class="status-line">
+        <span class="dot dot-good"></span>
+        Uruchomiony, PID 17944
+      </div>
+
+      <div class="button-row" style="margin-top:16px">
+        <button type="button" class="primary" disabled>Uruchom</button>
+        <button type="button">Zatrzymaj</button>
+        <span class="faint">Zatrzymanie domyka biezaca sesje, moze potrwac kilkanascie sekund.</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
         <h2>Sterowanie</h2>
         <p>polecenie dociera do workera w ciagu kilkunastu sekund</p>
       </div>
