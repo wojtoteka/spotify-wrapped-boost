@@ -7,6 +7,7 @@ import { readWorkerProcess } from '@/lib/worker';
 import { readStateFile } from '@/lib/logs';
 import { panelEnv } from '@/lib/env';
 import { LiveStatus } from '@/components/LiveStatus';
+import { AutoRefresh } from '@/components/AutoRefresh';
 import { formatDateTime, minutesToHours, minutesToHuman } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
@@ -110,6 +111,7 @@ export default async function DashboardPage() {
         </p>
       </div>
 
+      <AutoRefresh seconds={30} />
       <LiveStatus initial={{ status, control, process: workerProcess }} />
 
       <div className="rail">

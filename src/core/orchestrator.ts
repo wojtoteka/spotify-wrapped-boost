@@ -446,7 +446,14 @@ export class Orchestrator {
       phaseEndsAt: new Date(endsAt),
     });
 
-    let lastTrack: NowPlaying | null = null;
+    // Pierwszy odczyt utworu jeszcze przed petla. Bez tego panel przez pierwsze
+    // 45-120 sekund sesji (do pierwszego sprawdzenia stanu) pokazywalby pusty
+    // tytul, mimo ze muzyka juz gra.
+    let lastTrack: NowPlaying | null = await player.nowPlaying();
+    if (lastTrack) {
+      await this.publish({ trackTitle: lastTrack.title, trackArtist: lastTrack.artist });
+    }
+
     let trackSeconds = 0;
     let endReason = 'completed';
     let failedResumes = 0;
@@ -540,6 +547,11 @@ export class Orchestrator {
         state: 'playing',
         detail: `Odtwarzanie, koniec sesji za ${formatDuration(Math.max(0, endsAt - Date.now()))}`,
       });
+
+      // minuty ida do bazy na biezaco, a nie dopiero na koniec sesji: panel
+      // pokazuje dzieki temu prawdziwe "dzisiaj", a ubity proces nie zabiera
+      // ze soba calego dorobku dwugodzinnej sesji
+      await this.recorder.updateSession(sessionId, counters);
     }
 
     // ostatni utwor tez zasluguje na wpis w historii
@@ -639,6 +651,13 @@ export class Orchestrator {
 
     await this.setPhase('starting', 'Uruchamianie');
     await this.recorder.logEvent('info', 'worker_start', `Worker wystartowal (PID ${process.pid})`);
+
+    // Poprzedni proces mogl zostac ubity w trakcie sesji. Taki wiersz zostaje
+    // otwarty na zawsze i klamie w statystykach, wiec domykamy go tutaj.
+    const dangling = await this.recorder.closeDanglingSessions();
+    if (dangling > 0) {
+      this.log.warn(`Domknieto ${dangling} sesji porzuconych przez poprzedni proces`);
+    }
     this.notifier.notify({
       level: 'info',
       kind: 'worker_start',

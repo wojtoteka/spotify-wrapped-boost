@@ -419,6 +419,14 @@ Start i stop trafiają do dziennika zdarzeń razem z adresem osoby, która klikn
 > zobaczy martwy proces i podniesie go z powrotem. Tam zatrzymuj workera
 > poleceniem `pm2 stop spotify-wrapped-boost`, a panelu używaj do pauzy.
 
+Minuty trafiają do bazy **w trakcie sesji**, przy każdym sprawdzeniu stanu
+odtwarzania (co 45-120 s wg `HEALTH_CHECK_*`), a nie dopiero na jej koniec.
+Dzięki temu kafelki pokazują prawdę w trakcie dwugodzinnej sesji, a nagłe ubicie
+procesu nie zabiera ze sobą całego jej dorobku. Sesja porzucona przez ubity
+proces zostaje domknięta przy następnym starcie workera i dostaje `aborted`.
+Sam pulpit odświeża się w tle: stan aplikacji co 5 sekund, kafelki i tabela
+sesji co 30 sekund.
+
 **Statystyki**, łącznie przesłuchane minuty w przeliczeniu na godziny i dni,
 najczęściej odtwarzane utwory i playlisty, podział na urządzenia, słupki dzień
 po dniu. Zakres: 7 / 30 / 90 dni albo cała historia.

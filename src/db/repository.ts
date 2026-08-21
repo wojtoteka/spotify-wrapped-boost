@@ -25,11 +25,23 @@ export interface Recorder {
     deviceKind: string;
   }): Promise<number | null>;
 
+  /**
+   * Zapisuje postep trwajacej sesji. Wolane w kolku, zeby panel pokazywal
+   * przyrastajace minuty, a nagle ubicie procesu nie kasowalo calej sesji.
+   */
+  updateSession(sessionId: number | null, counters: SessionCounters): Promise<void>;
+
   endSession(
     sessionId: number | null,
     counters: SessionCounters,
     endReason: string,
   ): Promise<void>;
+
+  /**
+   * Zamyka sesje, ktore zostaly otwarte po poprzednim, ubitym procesie.
+   * Zwraca liczbe domknietych wierszy.
+   */
+  closeDanglingSessions(): Promise<number>;
 
   recordTrack(
     sessionId: number | null,
@@ -49,7 +61,11 @@ export class NullRecorder implements Recorder {
   async startSession(): Promise<number | null> {
     return null;
   }
+  async updateSession(): Promise<void> {}
   async endSession(): Promise<void> {}
+  async closeDanglingSessions(): Promise<number> {
+    return 0;
+  }
   async recordTrack(): Promise<void> {}
   async updateStatus(): Promise<void> {}
   async logEvent(): Promise<void> {}
@@ -110,6 +126,53 @@ export class DbRecorder implements Recorder {
         return result.insertId;
       },
       null,
+    );
+  }
+
+  async updateSession(sessionId: number | null, counters: SessionCounters): Promise<void> {
+    if (sessionId === null) return;
+
+    // celowo bez ended_at i end_reason: sesja nadal trwa, a te dwie kolumny
+    // odrozniaja sesje domknieta od przerwanej w polowie
+    await this.safe(
+      'zapis postepu sesji',
+      async () => {
+        await getPool(this.env).execute(
+          `UPDATE listening_sessions
+              SET played_seconds = ?, skips = ?, seeks = ?, micro_pauses = ?, recoveries = ?
+            WHERE id = ?`,
+          [
+            Math.round(counters.playedSeconds),
+            counters.skips,
+            counters.seeks,
+            counters.microPauses,
+            counters.recoveries,
+            sessionId,
+          ],
+        );
+      },
+      undefined,
+    );
+  }
+
+  /**
+   * Sesja bez ended_at pochodzi z procesu, ktory nie zdazyl sie pozegnac
+   * (ubicie, restart maszyny, wyjatek). Minuty ma juz zapisane dzieki
+   * updateSession, brakuje jej tylko domkniecia.
+   */
+  async closeDanglingSessions(): Promise<number> {
+    return this.safe(
+      'domkniecie porzuconych sesji',
+      async () => {
+        const [result] = await getPool(this.env).execute<ResultSetHeader>(
+          `UPDATE listening_sessions
+              SET ended_at = COALESCE(ended_at, DATE_ADD(started_at, INTERVAL played_seconds SECOND)),
+                  end_reason = 'aborted'
+            WHERE ended_at IS NULL`,
+        );
+        return result.affectedRows;
+      },
+      0,
     );
   }
 
