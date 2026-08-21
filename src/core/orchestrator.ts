@@ -388,9 +388,13 @@ export class Orchestrator {
       // wlaczy muzyke na telefonie czy w aplikacji, web player staje sie tylko
       // pilotem: licznik pozycji dalej rosnie, wiec bez tego sprawdzenia program
       // dopisywalby sobie cudze sluchanie.
-      const foreign = await player.detectForeignDevice();
+      //
+      // W trakcie sesji wystarczy samo PRZESUNIECIE celu. Sesje zaczelismy grajac
+      // u siebie, wiec jesli cel juz nam nie wskazuje, ktos swiadomie przejal
+      // sprzet - i nie czekamy, az zdazy wystartowac utwor.
+      const foreign = await player.targetDeviceName();
       if (foreign) {
-        this.log.warn(`Przerywam sesje, konto gra na "${foreign}"`);
+        this.log.warn(`Ustepuje, konto zostalo przejete przez "${foreign}"`);
         endReason = 'device_conflict';
         break;
       }

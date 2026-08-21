@@ -165,17 +165,41 @@ export class SpotifyPlayer {
     return this.playbackConfirmed();
   }
 
-  /** Wznawia odtwarzanie po pauzie. */
+  /**
+   * Wznawia odtwarzanie po pauzie.
+   *
+   * Gdy celem jest cudzy sprzet, nie robi nic: przycisk play/pause w pasku
+   * sterowalby wtedy urzadzeniem wlasciciela konta, czyli program wlaczalby
+   * muzyke komus, kto wlasnie ja sobie zatrzymal.
+   */
   async resume(): Promise<boolean> {
+    const foreign = await this.targetDeviceName();
+    if (foreign) {
+      this.log.debug(`Odtwarzanie jest na "${foreign}", nie wznawiam`);
+      return false;
+    }
+
     if (await this.isPlaying(2_500)) return true;
     await clickFirst(this.page, SELECTORS.playPause, 8_000);
     await sleep(3_500);
     return this.isPlaying(2_500);
   }
 
-  /** Zatrzymuje odtwarzanie. Bledy sa tylko logowane, pauza nie jest krytyczna. */
+  /**
+   * Zatrzymuje odtwarzanie. Bledy sa tylko logowane, pauza nie jest krytyczna.
+   *
+   * Tak samo jak resume(): nigdy nie dotyka odtwarzania na cudzym urzadzeniu.
+   * Bez tej bramki zakonczenie sesji po przejeciu konta pauzowaloby muzyke
+   * wlasciciela, bo licznik pozycji pilota rosnie i wyglada jak nasze granie.
+   */
   async pause(): Promise<void> {
     try {
+      const foreign = await this.targetDeviceName();
+      if (foreign) {
+        this.log.debug(`Odtwarzanie jest na "${foreign}", nie pauzuje`);
+        return;
+      }
+
       if (!(await this.isPlaying(2_000))) return;
       await clickFirst(this.page, SELECTORS.playPause, 5_000);
       await sleep(1_200);
@@ -281,8 +305,12 @@ export class SpotifyPlayer {
   /**
    * Nazwa urzadzenia, na ktore Spotify kieruje teraz odtwarzanie.
    * `null` oznacza, ze celem jest ten web player.
+   *
+   * Rozroznienie wazne w trakcie sesji: skoro gralismy u siebie, a cel sie
+   * przesunal, to znaczy, ze wlasciciel konta swiadomie przejal sprzet -
+   * niezaleznie od tego, czy juz cos na nim leci, czy dopiero wybiera utwor.
    */
-  private async targetDeviceName(): Promise<string | null> {
+  async targetDeviceName(): Promise<string | null> {
     const banner = await readText(this.page, SELECTORS.deviceBanner, 1_500);
     if (!banner) return null;
 
