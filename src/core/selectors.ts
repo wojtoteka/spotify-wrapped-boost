@@ -177,22 +177,24 @@ export const SELECTORS = {
   playbackDuration: ['[data-testid="playback-duration"]'],
 
   /**
-   * Pasek "Odtwarzanie na <urzadzenie>", ktory Spotify pokazuje, gdy muzyka
-   * gra na innym sprzecie tego samego konta. To sygnal, ze wlasciciel konta
-   * wlasnie sam czegos slucha i program ma ustapic mu miejsca.
+   * Napis "Playing on <urzadzenie>" w pasku odtwarzacza.
+   *
+   * Pojawia sie WYLACZNIE wtedy, gdy odtwarzanie jest skierowane na inny sprzet
+   * tego samego konta (np. aplikacja desktopowa). Gdy gra sam web player,
+   * napisu nie ma w ogole - i to jest nasz sygnal "gra u nas".
+   *
+   * Element nie ma wlasnego data-testid, kotwiczymy go wiec w pasku odtwarzacza.
+   * Interfejs wymuszamy na en-US (locale w browser.ts), polski wariant jest
+   * dolozony na wszelki wypadek.
    */
-  connectBar: [
-    '[data-testid="connect-bar"]',
-    '[data-testid="connect-device-banner"]',
-    'div:has-text("Playing on")[class*="connect"]',
+  deviceBanner: [
+    '[data-testid="now-playing-bar"] button:has-text("Playing on")',
+    '[data-testid="now-playing-bar"] a:has-text("Playing on")',
+    '[data-testid="now-playing-bar"] button:has-text("Odtwarzanie na")',
   ],
 
-  /** Przycisk wyboru urzadzenia, jego aria-label zdradza aktywny sprzet. */
-  devicePicker: [
-    'button[data-testid="control-button-connect-device-picker"]',
-    'button[data-testid="control-device-picker"]',
-    'button[aria-label*="Connect to a device"]',
-  ],
+  /** Wiersz na liscie urzadzen w panelu bocznym Spotify Connect. */
+  devicePickerRow: ['[data-testid="device-picker-row-sidepanel"]'],
 } as const;
 
 export type SelectorKey = keyof typeof SELECTORS;

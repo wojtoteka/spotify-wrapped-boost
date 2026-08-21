@@ -68,49 +68,17 @@ export class SpotifyPlayer {
   }
 
   /**
-   * Odczyt prosto z elementu media web playera.
+   * Czy odtwarzanie faktycznie trwa. Porownuje licznik pozycji w dwoch
+   * odczytach oddalonych o `probeMs`.
    *
-   * Zwraca null, gdy strona nie ma jeszcze zadnego <video>/<audio> - wtedy
-   * decyduje metoda zapasowa oparta na liczniku w interfejsie.
-   *
-   * UWAGA: nie da sie tu porownywac `currentTime`. Spotify podaje dzwiek przez
-   * MSE w krotkim, przewijanym buforze, wiec `currentTime` skacze w kolko
-   * (np. 6.0 -> 3.4 -> 0.7) mimo ze muzyka gra bez przerwy. Jednoznaczny
-   * jest dopiero stan `paused` w polaczeniu z gotowoscia bufora.
-   */
-  private async mediaElementPlaying(): Promise<boolean | null> {
-    try {
-      return await this.page.evaluate(() => {
-        // projekt nie ma wlaczonej biblioteki typow DOM, stad reczne rzutowanie
-        const { document } = globalThis as unknown as {
-          document: {
-            querySelectorAll(selector: string): ArrayLike<{ paused: boolean; readyState: number }>;
-          };
-        };
-
-        const media = Array.from(document.querySelectorAll('video, audio'));
-        if (!media.length) return null;
-
-        // HAVE_CURRENT_DATA (2) wystarczy, zeby uznac strumien za zywy
-        return media.some((element) => !element.paused && element.readyState >= 2);
-      });
-    } catch {
-      // nawigacja w trakcie odczytu, niech zdecyduje metoda zapasowa
-      return null;
-    }
-  }
-
-  /**
-   * Czy odtwarzanie faktycznie trwa.
-   *
-   * Najpierw pyta element media (natychmiastowe i niezalezne od zmian layoutu),
-   * a dopiero gdy go nie ma, porownuje licznik pozycji w dwoch odczytach
-   * oddalonych o `probeMs`.
+   * Licznik jest tu jedynym wiarygodnym zrodlem, bo dziala tak samo dla
+   * odtwarzania lokalnego i zdalnego. Stan elementu <video>/<audio> zostal
+   * sprawdzony i ODRZUCONY, myli sie w obie strony:
+   *   - gdy muzyka leci na innym urzadzeniu konta, w przegladarce i tak stoi
+   *     odtwarzany <video> z teledyskiem (paused=false), czyli falszywe "gra",
+   *   - gdy gra sam web player, elementu media nie ma na stronie w ogole.
    */
   async isPlaying(probeMs = 3_500): Promise<boolean> {
-    const fromMedia = await this.mediaElementPlaying();
-    if (fromMedia === true) return true;
-
     const first = await this.playbackPositionSeconds();
     if (first === null) return false;
 
@@ -311,34 +279,80 @@ export class SpotifyPlayer {
   }
 
   /**
-   * Wykrywa, czy konto gra na innym urzadzeniu.
-   * Zwraca nazwe sprzetu albo null. Uzywane do ustepowania miejsca
-   * wlascicielowi konta, program nigdy nie przejmuje odtwarzania sila.
+   * Nazwa urzadzenia, na ktore Spotify kieruje teraz odtwarzanie.
+   * `null` oznacza, ze celem jest ten web player.
+   */
+  private async targetDeviceName(): Promise<string | null> {
+    const banner = await readText(this.page, SELECTORS.deviceBanner, 1_500);
+    if (!banner) return null;
+
+    const match = /(?:playing on|odtwarzanie na)\s+(.+)/i.exec(banner);
+    const device = (match?.[1] ?? banner).trim();
+
+    // wlasny odtwarzacz nie jest "obcym urzadzeniem"
+    if (/this web browser|web player|ta przegladarka/i.test(device)) return null;
+    return device.slice(0, 120);
+  }
+
+  /**
+   * Wykrywa, czy wlasciciel konta slucha wlasnie na innym sprzecie.
+   * Zwraca nazwe urzadzenia albo null.
+   *
+   * Sama obecnosc innego urzadzenia nie wystarcza: aplikacja desktopowa potrafi
+   * byc celem Spotify Connect, mimo ze stoi zapauzowana, a wtedy nie ma komu
+   * ustepowac. Ustepujemy dopiero, gdy tam FAKTYCZNIE cos leci.
    */
   async detectForeignDevice(): Promise<string | null> {
-    const banner = await readText(this.page, SELECTORS.connectBar, 1_500);
-    if (banner) {
-      // baner ma postac "Playing on <urzadzenie>", wyciagamy sama nazwe
-      const match = /(?:playing on|odtwarzanie na)\s+(.+)/i.exec(banner);
-      return (match?.[1] ?? banner).trim().slice(0, 120);
-    }
+    const device = await this.targetDeviceName();
+    if (!device) return null;
+    return (await this.isPlaying(2_500)) ? device : null;
+  }
 
-    const picker = await firstVisible(this.page, SELECTORS.devicePicker, 1_500);
-    if (!picker) return null;
+  /**
+   * Przenosi odtwarzanie na ten web player.
+   *
+   * Bez tego Spotify Connect kieruje muzyke na ostatnio uzywane urzadzenie -
+   * u kogos z otwarta aplikacja desktopowa program sterowalby jej odtwarzaniem
+   * zamiast grac u siebie. Zwraca true, gdy celem jest juz nasza przegladarka.
+   */
+  async connectToWebPlayer(): Promise<boolean> {
+    const device = await this.targetDeviceName();
+    if (!device) return true; // juz gramy u siebie
+
+    this.log.info(`Odtwarzanie celuje w "${device}", przenosze je na ten web player`);
+
+    if (!(await clickFirst(this.page, SELECTORS.deviceBanner, 5_000))) {
+      this.log.warn('Nie udalo sie otworzyc listy urzadzen');
+      return false;
+    }
+    await sleep(2_000);
+
+    const row = this.page
+      .locator(SELECTORS.devicePickerRow.join(', '))
+      .filter({ hasText: /this web browser|ta przegladarka/i })
+      .first();
 
     try {
-      const label = (await picker.getAttribute('aria-label', { timeout: 2_000})) ?? '';
-      // gdy gra u nas, etykieta zacheca do polaczenia; gdy gdzie indziej, nazywa sprzet
-      const match = /(?:current device|urzadzenie):?\s*(.+)/i.exec(label);
-      if (match?.[1]) {
-        const device = match[1].trim();
-        return /web player/i.test(device) ? null : device.slice(0, 120);
-      }
+      await row.click({ timeout: 6_000 });
     } catch {
-      // brak atrybutu traktujemy jak brak konfliktu
+      this.log.warn('Nie znalazlem pozycji "This web browser" na liscie urzadzen');
+      await this.page.keyboard.press('Escape').catch(() => undefined);
+      return false;
     }
 
-    return null;
+    // panel boczny zaslania pasek sterowania, trzeba go zamknac
+    await sleep(3_000);
+    await this.page.keyboard.press('Escape').catch(() => undefined);
+    await sleep(1_000);
+
+    const still = await this.targetDeviceName();
+    if (still) {
+      this.log.warn(`Przeniesienie nie poskutkowalo, odtwarzanie nadal celuje w "${still}"`);
+      return false;
+    }
+
+    this.log.info('Odtwarzanie przeniesione na web player');
+    return true;
   }
 
   /** Odczytuje aktualnie grany utwor. */

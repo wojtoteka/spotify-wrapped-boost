@@ -274,7 +274,11 @@ export class Orchestrator {
     if (!this.env.YIELD_ON_FOREIGN_DEVICE) return false;
 
     const device = await player.detectForeignDevice();
-    if (!device) return false;
+    if (!device) {
+      // jedna linia na sesje, zeby w logu bylo widac, ze kontrola sie odbyla
+      this.log.info('Kontrola urzadzen: konto nie gra nigdzie indziej');
+      return false;
+    }
 
     const recheckMs = this.env.YIELD_RECHECK_MINUTES * MINUTE;
     const detail = `Konto gra na innym urzadzeniu (${device}), ustepuje, sprawdzam ponownie za ${this.env.YIELD_RECHECK_MINUTES} min`;
@@ -317,6 +321,11 @@ export class Orchestrator {
     const endsAt = Date.now() + minutes * MINUTE;
 
     await player.openPlaylist(playlist);
+
+    // bez tego Spotify Connect skierowalby muzyke na ostatnio uzywane urzadzenie
+    // konta (np. otwarta aplikacje desktopowa) i program sterowalby nia zamiast
+    // grac u siebie
+    await player.connectToWebPlayer();
 
     if (!(await player.startPlayback())) {
       // test DRM zrobiony przy starcie przegladarki pozwala od razu wskazac winnego
@@ -375,6 +384,17 @@ export class Orchestrator {
         break;
       }
 
+      // Kontrola urzadzenia idzie PRZED liczeniem minut. Gdy wlasciciel konta
+      // wlaczy muzyke na telefonie czy w aplikacji, web player staje sie tylko
+      // pilotem: licznik pozycji dalej rosnie, wiec bez tego sprawdzenia program
+      // dopisywalby sobie cudze sluchanie.
+      const foreign = await player.detectForeignDevice();
+      if (foreign) {
+        this.log.warn(`Przerywam sesje, konto gra na "${foreign}"`);
+        endReason = 'device_conflict';
+        break;
+      }
+
       if (await player.isPlaying()) {
         const seconds = waitMs / SECOND;
         counters.playedSeconds += seconds;
@@ -384,14 +404,6 @@ export class Orchestrator {
         this.state.addListenedMinutes(seconds / 60);
         failedResumes = 0;
       } else {
-        // najpierw sprawdzamy, czy to nie wlasciciel konta przejal odtwarzanie
-        const foreign = await player.detectForeignDevice();
-        if (foreign) {
-          this.log.warn(`Przerywam sesje, konto gra na "${foreign}"`);
-          endReason = 'device_conflict';
-          break;
-        }
-
         counters.recoveries += 1;
         this.log.warn('Odtwarzanie stanelo, probuje wznowic');
         if (!(await player.resume())) {
