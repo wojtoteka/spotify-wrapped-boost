@@ -44,7 +44,7 @@ async function main(): Promise<void> {
   try {
     await getPool(env).execute(
       `INSERT INTO panel_users (email, password_hash)
-       VALUES (? ?)
+       VALUES (?, ?)
        ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash)`,
       [email, hash],
     );

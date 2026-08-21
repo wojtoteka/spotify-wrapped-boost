@@ -13,6 +13,7 @@
     "dev": "tsx src/index.ts",
     "login": "tsx src/cli/login.ts",
     "check": "tsx src/cli/check.ts",
+    "webhook:test": "tsx src/cli/webhook-test.ts",
     "db:init": "tsx src/cli/db-init.ts",
     "panel:user": "tsx src/cli/panel-user.ts",
     "panel:dev": "npm --prefix panel run dev",

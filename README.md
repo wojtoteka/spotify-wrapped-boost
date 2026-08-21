@@ -35,6 +35,8 @@ odpowiedzialność.
 - [Instalacja na VPS](#instalacja-na-vps)
 - [Konfiguracja](#konfiguracja)
 - [Playlisty i procenty](#playlisty-i-procenty)
+- [Godziny pracy](#godziny-pracy)
+- [Powiadomienia na Discorda](#powiadomienia-na-discorda)
 - [Panel](#panel)
 - [Podgląd bez uruchamiania](#podgląd-bez-uruchamiania)
 - [Uruchamianie](#uruchamianie)
@@ -180,6 +182,11 @@ Wszystko siedzi w jednym pliku `.env`, również ustawienia panelu.
 | `DAILY_MAX_LISTEN_MINUTES` | 600 | Twardy limit minut na dobę |
 | `QUIET_HOURS_START` / `QUIET_HOURS_END` | 01:30 / 08:20 | Cisza nocna |
 | `QUIET_HOURS_JITTER_MINUTES` | 40 | Codzienne losowe przesunięcie granic |
+| `ACTIVE_HOURS_ENABLED` | false | `true` = gra **wyłącznie** w oknie godzin pracy. Wyłącza `QUIET_HOURS_*` |
+| `ACTIVE_HOURS_START` / `ACTIVE_HOURS_END` | 00:00 / 08:00 | Okno godzin pracy, może przechodzić przez północ |
+| `ACTIVE_HOURS_JITTER_MINUTES` | 0 | Codzienne losowe przesunięcie granic okna pracy |
+
+Szczegóły w rozdziale [Godziny pracy](#godziny-pracy).
 
 ### Losowanie i zachowanie
 
@@ -203,6 +210,21 @@ Wszystko siedzi w jednym pliku `.env`, również ustawienia panelu.
 | `MUTE_AUDIO` | true | Wyciszenie na poziomie przeglądarki |
 | `NO_SANDBOX` | true | Wymagane, gdy proces działa jako root |
 | `PROFILE_DIR` | ./data/profile | Trwały profil, tu żyje sesja logowania |
+
+### Powiadomienia webhook
+
+| Zmienna | Domyślnie | Znaczenie |
+|---|---|---|
+| `WEBHOOK_ENABLED` | false | Włącza wysyłkę powiadomień |
+| `WEBHOOK_URL` | - | Adres webhooka Discorda (albo dowolny endpoint HTTP) |
+| `WEBHOOK_FORMAT` | auto | `auto` rozpoznaje Discorda po adresie, `discord` wymusza embed, `json` wysyła surowy JSON |
+| `WEBHOOK_USERNAME` | spotify-wrapped-boost | Nazwa nadawcy widoczna w Discordzie |
+| `WEBHOOK_MIN_LEVEL` | warn | Od jakiego poziomu wysyłać: `info` / `warn` / `error` |
+| `WEBHOOK_PING_LEVEL` | warn | Od jakiego poziomu oznaczać użytkownika |
+| `DISCORD_USER_ID` | puste | ID użytkownika Discorda do pingu, **same cyfry** |
+| `WEBHOOK_COOLDOWN_MINUTES` | 10 | Cisza po zdarzeniu danego rodzaju, chroni przed zalewem powtórek |
+
+Szczegóły w rozdziale [Powiadomienia na Discorda](#powiadomienia-na-discorda).
 
 ### Panel i baza
 
@@ -254,6 +276,111 @@ szansę jej wylosowania:
 proporcjonalnie i pokazuje realny udział (`npm run check` albo zakładka
 Playlisty w panelu). Dwie playlisty o `chance: 30` i `chance: 10` dadzą
 75% i 25%.
+
+## Godziny pracy
+
+Domyślnie program pracuje całą dobę poza ciszą nocną. Jeśli chcesz odwrotnie —
+żeby grał **tylko** w wybranym oknie, np. codziennie w nocy — włącz godziny pracy:
+
+```env
+ACTIVE_HOURS_ENABLED=true
+ACTIVE_HOURS_START=00:00
+ACTIVE_HOURS_END=08:00
+ACTIVE_HOURS_JITTER_MINUTES=15
+```
+
+Program obudzi się o północy, będzie grać do 8:00 i prześpi resztę doby.
+Poza oknem zamyka przeglądarkę, żeby nie zajmowała pamięci serwera.
+
+Co warto wiedzieć:
+
+- **Godziny pracy wyłączają ciszę nocną.** Oba ustawienia opisują tę samą dobę
+  z dwóch stron, więc obowiązuje dokładnie jedno. Przy `ACTIVE_HOURS_ENABLED=true`
+  wpisy `QUIET_HOURS_*` są ignorowane, a `npm run check` wypisze to wprost.
+- **Okno może przechodzić przez północ**, np. `22:00` – `06:00` działa poprawnie.
+- **Sesja nigdy nie przekroczy końca okna.** Jeśli o 7:40 zostało 20 minut,
+  program zagra co najwyżej 20 minut, a nie zaplanowane 90.
+- **Ostatnie minuty okna są pomijane.** Poniżej 5 minut budżetu nowa sesja się
+  nie zaczyna — tak krótkie odtworzenia i tak nie liczą się w statystykach Spotify.
+- **`ACTIVE_HOURS_JITTER_MINUTES` przesuwa granice**, codziennie o inną wartość,
+  utrwaloną w `data/state.json`. Restart w środku nocy nie losuje ich po raz drugi.
+  `0` znaczy „start i koniec co do minuty” — regularniej, ale bardziej maszynowo.
+- **`DAILY_MAX_LISTEN_MINUTES` nadal obowiązuje.** Przy 8-godzinnym oknie limit
+  600 minut nigdy nie zadziała, bo górną granicę wyznacza samo okno. `npm run check`
+  ostrzega o takim ustawieniu.
+
+W panelu widać to na pulpicie: kafelek **Tryb doby** pokazuje, które okno działa,
+a stan **Poza godzinami pracy** wraz z czasem do startu pojawia się w karcie
+„Stan aplikacji”.
+
+---
+
+## Powiadomienia na Discorda
+
+Program pracuje bez nadzoru, więc awarie widać dopiero wtedy, gdy ktoś zajrzy
+do logu. Webhook odwraca tę kolejność — to program zgłasza się sam.
+
+### Konfiguracja
+
+1. W Discordzie: **ustawienia kanału → Integracje → Webhooki → Nowy webhook →
+   Kopiuj adres URL webhooka**.
+2. ID do pingu: **Ustawienia → Zaawansowane → Tryb dewelopera**, potem prawy
+   przycisk na swoim profilu → **Kopiuj ID użytkownika**. To sam ciąg cyfr,
+   bez `@` i bez nicku.
+3. Uzupełnij `.env`:
+
+```env
+WEBHOOK_ENABLED=true
+WEBHOOK_URL=https://discord.com/api/webhooks/.../...
+DISCORD_USER_ID=284567891234567890
+WEBHOOK_MIN_LEVEL=warn
+WEBHOOK_PING_LEVEL=warn
+```
+
+4. Sprawdź, czy działa:
+
+```bash
+npm run webhook:test
+```
+
+Wiadomość próbna przychodzi natychmiast. Jeśli nie — w terminalu zobaczysz kod
+odpowiedzi HTTP (np. `401` przy złym adresie webhooka).
+
+### Co przychodzi
+
+| Zdarzenie | Poziom | Kiedy |
+|---|---|---|
+| `session_expired` | warn | Sesja Spotify wygasła, program się przelogowuje |
+| `otp_required` | error | Program czeka na kod z e-maila i **stoi**, dopóki go nie podasz |
+| `login_success` | warn | Udało się zalogować ponownie |
+| `login_failed` | error | Logowanie nie przeszło, odtwarzanie nie ruszy |
+| `drm_missing` | error | Brak Widevine, Spotify nie zagra ani sekundy |
+| `cycle_error` | error | Błąd w obiegu pętli |
+| `cooldown` | error | Seria błędów, program robi dłuższą przerwę |
+| `recovered` | warn | Po serii błędów wróciło do normy |
+| `db_error` | warn | Baza nie odpowiada, panel przestaje dostawać dane |
+| `worker_start` / `worker_stop` | info / warn | Start i zatrzymanie programu |
+| `fatal` | error | Nieobsłużony wyjątek, proces się kończy |
+| `quiet_hours`, `outside_hours`, `daily_limit`, `device_conflict` | info | Zwykły rytm pracy |
+
+Przy domyślnym `WEBHOOK_MIN_LEVEL=warn` przychodzą tylko rzeczy wymagające uwagi.
+`info` włącza też codzienny rytm (cisza nocna, limit dobowy) — bywa gadatliwe.
+
+### Ochrona przed zalewem wiadomości
+
+Ten sam rodzaj zdarzenia jest wysyłany najwyżej raz na `WEBHOOK_COOLDOWN_MINUTES`
+(domyślnie 10 min). Awaria powtarzająca się w pętli nie zasypie kanału — kolejna
+wiadomość dopisze tylko, ile zgłoszeń pominięto w międzyczasie. Wysyłka idzie
+w tle i nigdy nie wstrzymuje odtwarzania: nieudany webhook kończy się wpisem
+w logu, nie przerwaniem sesji.
+
+### Inny odbiorca niż Discord
+
+`WEBHOOK_FORMAT=json` wysyła na podany adres surowy obiekt
+(`level`, `kind`, `title`, `message`, `fields`, `timestamp`) — do własnego bota,
+n8n albo czegokolwiek, co przyjmuje POST z JSON-em.
+
+---
 
 ## Panel
 
@@ -314,6 +441,7 @@ npm run podglad
 | Polecenie | Co robi |
 |---|---|
 | `npm run check` | Kontrola konfiguracji, nic nie uruchamia |
+| `npm run webhook:test` | Wysyła wiadomość próbną na skonfigurowany webhook |
 | `npm run login` | Jednorazowe logowanie i zapis sesji w profilu |
 | `npm run dev` | Worker z kodu źródłowego (tsx) |
 | `npm run build` && `npm start` | Worker z `dist/` |
@@ -439,12 +567,12 @@ i limit dobowy według czasu lokalnego.
 │   │   ├── player.ts         sterowanie web playerem
 │   │   ├── persona.ts        persony urządzeń
 │   │   ├── picker.ts         losowanie ważone + blokada powtórek
-│   │   ├── scheduler.ts      cisza nocna, przerwy, limit
+│   │   ├── scheduler.ts      cisza nocna, godziny pracy, przerwy, limit
 │   │   ├── state.ts          trwały stan między restartami
 │   │   └── orchestrator.ts   główna pętla
 │   ├── db/                   schemat i zapis historii
-│   ├── util/                 logger, losowość, czas, blokada, OTP
-│   └── cli/                  check, login, db:init, panel:user
+│   ├── util/                 logger, losowość, czas, blokada, OTP, webhook
+│   └── cli/                  check, login, db:init, panel:user, webhook:test
 ├── panel/                    panel Next.js
 │   └── src/
 │       ├── app/              strony i trasy API

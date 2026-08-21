@@ -11,6 +11,8 @@
 import type { Page } from 'playwright-core';
 import type { Env } from '../config/env.js';
 import type { Logger } from '../util/logger.js';
+import type { Notifier } from '../util/notifier.js';
+import { NullNotifier } from '../util/notifier.js';
 import { bypassCaptchaIfPresent } from './captcha.js';
 import { requestOtp } from '../util/prompt.js';
 import { MINUTE, sleep } from '../util/time.js';
@@ -92,6 +94,7 @@ export async function ensureLoggedIn(
   env: Env,
   log: Logger,
   signal?: AbortSignal,
+  notifier: Notifier = new NullNotifier(),
 ): Promise<void> {
   log.info('Sprawdzam stan sesji Spotify');
   await page.goto(WEB_PLAYER_URL, { waitUntil: 'domcontentloaded' });
@@ -103,6 +106,21 @@ export async function ensureLoggedIn(
   }
 
   log.warn('Brak aktywnej sesji, rozpoczynam logowanie');
+
+  // To jest ten moment, o ktorym warto wiedziec od razu: dalej program albo
+  // zaloguje sie sam haslem, albo utknie na kodzie z e-maila, ktory ktos
+  // musi mu podac recznie.
+  notifier.notify({
+    level: 'warn',
+    kind: 'session_expired',
+    title: 'Sesja Spotify wygasla',
+    message:
+      'Program zostal wylogowany i probuje zalogowac sie ponownie. ' +
+      (env.SPOTIFY_PASSWORD
+        ? 'Najpierw sprobuje hasla z .env.'
+        : 'Za chwile poprosi o jednorazowy kod wyslany na e-mail.'),
+    fields: { Konto: env.SPOTIFY_EMAIL },
+  });
 
   // przejscie do formularza: przyciskiem albo bezposrednio adresem
   if (!(await clickFirst(page, SELECTORS.loginEntry, 5_000))) {
@@ -148,6 +166,19 @@ export async function ensureLoggedIn(
     // jesli Spotify pokazal wybor metod, wybieramy kod jednorazowy
     await clickFirst(page, SELECTORS.otpOption, 5_000);
 
+    // bez czlowieka przy klawiaturze program stoi tu do wyczerpania limitu,
+    // wiec prosba o kod musi dotrzec tam, gdzie ktos ja zobaczy
+    notifier.notify({
+      level: 'error',
+      kind: 'otp_required',
+      title: 'Potrzebny kod jednorazowy ze Spotify',
+      message:
+        `Spotify wyslal kod na ${env.SPOTIFY_EMAIL}. Program czeka na niego przez ` +
+        `${env.OTP_TIMEOUT_MINUTES} min, potem sesja logowania przepadnie.\n` +
+        `Podaj kod na serwerze:\n\`\`\`\necho 123456 > ${env.OTP_FILE}\n\`\`\``,
+      fields: { 'Czas na reakcje': `${env.OTP_TIMEOUT_MINUTES} min` },
+    });
+
     const code = await requestOtp({
       otpFile: env.OTP_FILE,
       timeoutMs: env.OTP_TIMEOUT_MINUTES * MINUTE,
@@ -166,11 +197,29 @@ export async function ensureLoggedIn(
     await bypassCaptchaIfPresent(page, env, log);
     if (await isLoggedIn(page, 8_000)) {
       log.info('Zalogowano pomyslnie');
+      notifier.notify({
+        level: 'warn',
+        kind: 'login_success',
+        title: 'Zalogowano ponownie',
+        message: 'Sesja Spotify zostala odnowiona, program wraca do odtwarzania.',
+        fields: { Konto: env.SPOTIFY_EMAIL },
+      });
       return;
     }
     // czasem trzeba samemu wrocic na web playera
     await page.goto(WEB_PLAYER_URL, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
   }
+
+  notifier.notify({
+    level: 'error',
+    kind: 'login_failed',
+    title: 'Logowanie do Spotify nie powiodlo sie',
+    message:
+      'Program nie zdolal odzyskac sesji. Najczestsze przyczyny: bledny lub przeterminowany ' +
+      'kod, wymagana weryfikacja captcha albo blokada logowania z adresu IP serwera. ' +
+      'Bez recznego zalogowania (npm run login) odtwarzanie nie ruszy.',
+    fields: { Konto: env.SPOTIFY_EMAIL },
+  });
 
   throw new AuthError(
     'Logowanie nie powiodlo sie. Najczestsze przyczyny: bledny lub przeterminowany kod, ' +

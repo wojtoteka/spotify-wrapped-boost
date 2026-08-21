@@ -13,6 +13,8 @@ import type { RowDataPacket, ResultSetHeader } from 'mysql2';
 import type { Env } from '../config/env.js';
 import type { ControlState, NowPlaying, SessionCounters, StatusSnapshot } from '../types.js';
 import type { Logger } from '../util/logger.js';
+import type { Notifier } from '../util/notifier.js';
+import { NullNotifier } from '../util/notifier.js';
 import { getPool, closePool } from './pool.js';
 
 export interface Recorder {
@@ -61,6 +63,7 @@ export class DbRecorder implements Recorder {
   constructor(
     private readonly env: Env,
     private readonly log: Logger,
+    private readonly notifier: Notifier = new NullNotifier(),
   ) {}
 
   /** Wspolny wrapper: loguje blad i zwraca fallback zamiast rzucac. */
@@ -69,6 +72,22 @@ export class DbRecorder implements Recorder {
       return await task();
     } catch (err) {
       this.log.warn(`Baza danych: ${operation} nie powiodlo sie`, err);
+
+      // Odtwarzanie leci dalej, ale panel od tej chwili pokazuje nieprawde:
+      // status stoi w miejscu, a historia sesji nie przyrasta. To warto
+      // zobaczyc na Discordzie, a nie odkryc po tygodniu w pustych statystykach.
+      this.notifier.notify({
+        level: 'warn',
+        kind: 'db_error',
+        title: 'Baza danych nie odpowiada',
+        message:
+          `Operacja "${operation}" nie powiodla sie. Odtwarzanie dziala dalej, ale panel ` +
+          'i statystyki nie dostaja nowych danych.',
+        fields: {
+          Baza: `${this.env.DB_USER}@${this.env.DB_HOST}:${this.env.DB_PORT}/${this.env.DB_NAME}`,
+          Blad: err instanceof Error ? err.message.slice(0, 900) : String(err).slice(0, 900),
+        },
+      });
       return fallback;
     }
   }
@@ -85,7 +104,7 @@ export class DbRecorder implements Recorder {
         const [result] = await getPool(this.env).execute<ResultSetHeader>(
           `INSERT INTO listening_sessions
              (playlist_id, playlist_name, device_name, device_kind, started_at)
-           VALUES (? ? ? ? NOW())`,
+           VALUES (?, ?, ?, ?, NOW())`,
           [input.playlistId, input.playlistName, input.deviceName, input.deviceKind],
         );
         return result.insertId;
@@ -106,8 +125,8 @@ export class DbRecorder implements Recorder {
       async () => {
         await getPool(this.env).execute(
           `UPDATE listening_sessions
-              SET ended_at = NOW(), played_seconds = ? skips = ? seeks = ?
-                  micro_pauses = ? recoveries = ? end_reason = ?
+              SET ended_at = NOW(), played_seconds = ?, skips = ?, seeks = ?,
+                  micro_pauses = ?, recoveries = ?, end_reason = ?
             WHERE id = ?`,
           [
             Math.round(counters.playedSeconds),
@@ -135,7 +154,7 @@ export class DbRecorder implements Recorder {
       async () => {
         await getPool(this.env).execute(
           `INSERT INTO track_plays (session_id, playlist_id, title, artist, started_at, played_seconds)
-           VALUES (? ? ? ? NOW(), ?)`,
+           VALUES (?, ?, ?, ?, NOW(), ?)`,
           [sessionId, playlistId, track.title.slice(0, 255), track.artist.slice(0, 255), Math.round(playedSeconds)],
         );
       },
@@ -149,10 +168,10 @@ export class DbRecorder implements Recorder {
       async () => {
         await getPool(this.env).execute(
           `UPDATE worker_status
-              SET state = ? detail = ? playlist_name = ? device_name = ?
-                  track_title = ? track_artist = ? phase_ends_at = ?
-                  listened_today_minutes = ? daily_limit_minutes = ?
-                  sessions_today = ? pid = ? updated_at = NOW()
+              SET state = ?, detail = ?, playlist_name = ?, device_name = ?,
+                  track_title = ?, track_artist = ?, phase_ends_at = ?,
+                  listened_today_minutes = ?, daily_limit_minutes = ?,
+                  sessions_today = ?, pid = ?, updated_at = NOW()
             WHERE id = 1`,
           [
             snapshot.state,
@@ -178,7 +197,7 @@ export class DbRecorder implements Recorder {
       'zapis zdarzenia',
       async () => {
         await getPool(this.env).execute(
-          `INSERT INTO events (level, kind, message) VALUES (? ? ?)`,
+          `INSERT INTO events (level, kind, message) VALUES (?, ?, ?)`,
           [level, kind.slice(0, 48), message.slice(0, 500)],
         );
       },
@@ -217,7 +236,7 @@ export class DbRecorder implements Recorder {
 }
 
 /** Wybiera implementacje na podstawie konfiguracji. */
-export function createRecorder(env: Env, log: Logger): Recorder {
+export function createRecorder(env: Env, log: Logger, notifier?: Notifier): Recorder {
   const dbNeeded = env.DB_ENABLED || env.PANEL;
-  return dbNeeded ? new DbRecorder(env, log.child('db')) : new NullRecorder();
+  return dbNeeded ? new DbRecorder(env, log.child('db'), notifier) : new NullRecorder();
 }

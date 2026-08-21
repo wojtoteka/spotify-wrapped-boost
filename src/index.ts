@@ -21,6 +21,30 @@ import { PlaylistPicker } from './core/picker.js';
 import { StateStore } from './core/state.js';
 import { configureLogger, createLogger } from './util/logger.js';
 import { LockError, acquireLock } from './util/lock.js';
+import { type Notifier, createNotifier } from './util/notifier.js';
+
+/**
+ * Notyfikator dostepny takze dla obslugi bledow krytycznych na dole pliku.
+ * Powstaje dopiero po wczytaniu .env, wiec do tego czasu jest pusty.
+ */
+let fatalNotifier: Notifier | null = null;
+
+/**
+ * Ostatnia proba wyslania webhooka przed zakonczeniem procesu.
+ * Czekanie jest krotkie i ograniczone: lepiej stracic wiadomosc niz zawiesic
+ * zamykanie procesu, ktory i tak jest juz w zlym stanie.
+ */
+async function notifyFatal(title: string, message: string): Promise<void> {
+  if (!fatalNotifier) return;
+  fatalNotifier.notify({ level: 'error', kind: 'fatal', title, message });
+  await fatalNotifier.flush(3_000);
+}
+
+/** Zwiezly opis bledu do wiadomosci na webhooku. */
+function describeError(err: unknown): string {
+  const text = err instanceof Error ? (err.stack ?? err.message) : String(err);
+  return text.slice(0, 1500);
+}
 
 async function main(): Promise<void> {
   const env = loadEnv();
@@ -40,7 +64,19 @@ async function main(): Promise<void> {
   const playlists = loadPlaylists(env.MUSIC_FILE);
   const picker = new PlaylistPicker(playlists, env.NO_REPEAT_WINDOW);
   const state = StateStore.load(env.DATA_DIR, log.child('state'));
-  const recorder = createRecorder(env, log);
+
+  const notifier = createNotifier(env, log);
+  fatalNotifier = notifier;
+  log.info(
+    notifier.enabled
+      ? `Powiadomienia webhook: wlaczone od poziomu ${env.WEBHOOK_MIN_LEVEL}` +
+        (env.DISCORD_USER_ID
+          ? `, ping uzytkownika ${env.DISCORD_USER_ID} od poziomu ${env.WEBHOOK_PING_LEVEL}`
+          : ', bez pingu')
+      : 'Powiadomienia webhook: wylaczone (WEBHOOK_ENABLED=false)',
+  );
+
+  const recorder = createRecorder(env, log, notifier);
 
   // --- sygnaly zamkniecia ---------------------------------------------------
   const controller = new AbortController();
@@ -65,6 +101,7 @@ async function main(): Promise<void> {
     picker,
     state,
     recorder,
+    notifier,
     log.child('run'),
     controller.signal,
   );
@@ -87,6 +124,7 @@ async function main(): Promise<void> {
     await orchestrator.run();
   } finally {
     unwatchFile(musicPath);
+    await notifier.flush();
     await recorder.close();
     lock.release();
     log.info('Do zobaczenia.');
@@ -97,17 +135,24 @@ async function main(): Promise<void> {
 // ze wszystko jest w porzadku.
 process.on('uncaughtException', (err) => {
   createLogger('fatal').error('Nieobsluzony wyjatek, koncze proces', err);
-  process.exit(1);
+  void notifyFatal('Nieobsluzony wyjatek, proces konczy prace', describeError(err)).finally(() =>
+    process.exit(1),
+  );
 });
 
 process.on('unhandledRejection', (reason) => {
   createLogger('fatal').error('Nieobsluzone odrzucenie obietnicy, koncze proces', reason);
-  process.exit(1);
+  void notifyFatal(
+    'Nieobsluzone odrzucenie obietnicy, proces konczy prace',
+    describeError(reason),
+  ).finally(() => process.exit(1));
 });
 
-main().catch((err: unknown) => {
+main().catch(async (err: unknown) => {
   const log = createLogger('fatal');
 
+  // Blad konfiguracji i zajeta blokada sa "zdrowe": program celowo nie wstaje,
+  // a webhook zwykle nie jest jeszcze skonfigurowany, wiec nie ma go czym wyslac.
   if (err instanceof ConfigError) {
     log.error(`Blad konfiguracji:\n${err.message}`);
     process.exit(2);
@@ -118,5 +163,6 @@ main().catch((err: unknown) => {
   }
 
   log.error('Nieoczekiwany blad przy starcie', err);
+  await notifyFatal('Program nie zdolal wystartowac', describeError(err));
   process.exit(1);
 });

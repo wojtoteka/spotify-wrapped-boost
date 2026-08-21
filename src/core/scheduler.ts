@@ -1,11 +1,17 @@
 /**
- * Harmonogram doby: godziny ciszy, limit dobowy i dobor przerw.
+ * Harmonogram doby: godziny ciszy, godziny pracy, limit dobowy i dobor przerw.
  *
  * Sedno realizmu siedzi w losowosci granic. Gdyby program codziennie milkl
  * o 01:30 i budzil sie o 08:20 co do minuty, wzorzec bylby widoczny golym okiem
  * w kazdym raporcie. Dlatego granice sa co dnia przesuwane o losowa wartosc
  * i utrwalane w stanie, zeby restart procesu w srodku nocy nie wylosowal
  * ich po raz drugi i nie obudzil programu za wczesnie.
+ *
+ * Dwa okna, dwa przeciwne znaczenia:
+ *   * godziny ciszy  , program NIE gra w tym oknie (domyslny tryb calodobowy),
+ *   * godziny pracy  , program gra WYLACZNIE w tym oknie (ACTIVE_HOURS_ENABLED).
+ * Wlaczenie godzin pracy zastepuje godziny ciszy, bo dwa sprzeczne rozklady
+ * doby jednoczesnie daja tylko trudne do przewidzenia dziury w harmonogramie.
  */
 import type { Env } from '../config/env.js';
 import type { StateStore } from './state.js';
@@ -24,6 +30,14 @@ export interface QuietWindow {
   endMinute: number;
 }
 
+/** Okno godzin pracy, ta sama para minut co wyzej, tylko o odwrotnym sensie. */
+export type ActiveWindow = QuietWindow;
+
+/** Sprowadza dowolna liczbe minut do zakresu doby [0, 1440). */
+function wrapMinute(minute: number): number {
+  return ((minute % 1440) + 1440) % 1440;
+}
+
 /**
  * Zwraca okno ciszy obowiazujace dzisiaj.
  * Jesli nie zostalo jeszcze wylosowane, robi to teraz i zapisuje w stanie.
@@ -35,13 +49,64 @@ export function resolveQuietWindow(env: Env, state: StateStore): QuietWindow {
   }
 
   const jitter = env.QUIET_HOURS_JITTER_MINUTES;
-  const wrap = (minute: number): number => ((minute % 1440) + 1440) % 1440;
 
-  const startMinute = wrap(env.quietStartMinute + randomInt(-jitter, jitter));
-  const endMinute = wrap(env.quietEndMinute + randomInt(-jitter, jitter));
+  const startMinute = wrapMinute(env.quietStartMinute + randomInt(-jitter, jitter));
+  const endMinute = wrapMinute(env.quietEndMinute + randomInt(-jitter, jitter));
 
   state.setQuietWindow(startMinute, endMinute);
   return { startMinute, endMinute };
+}
+
+/**
+ * Zwraca okno godzin pracy obowiazujace dzisiaj.
+ * Dziala tak samo jak `resolveQuietWindow`: raz wylosowane granice siedza
+ * w stanie do konca doby, wiec restart procesu nie przesuwa ich po raz drugi.
+ */
+export function resolveActiveWindow(env: Env, state: StateStore): ActiveWindow {
+  const stored = state.current;
+  if (stored.activeStartMinute !== null && stored.activeEndMinute !== null) {
+    return { startMinute: stored.activeStartMinute, endMinute: stored.activeEndMinute };
+  }
+
+  const jitter = env.ACTIVE_HOURS_JITTER_MINUTES;
+
+  const startMinute = wrapMinute(env.activeStartMinute + randomInt(-jitter, jitter));
+  let endMinute = wrapMinute(env.activeEndMinute + randomInt(-jitter, jitter));
+
+  // losowanie moglo zetknac granice; okno zerowej dlugosci znaczy "nigdy nie graj",
+  // a to nie jest to, o co prosil ktokolwiek ustawiajac godziny pracy
+  if (endMinute === startMinute) endMinute = wrapMinute(endMinute + 1);
+
+  state.setActiveWindow(startMinute, endMinute);
+  return { startMinute, endMinute };
+}
+
+/** Czy jestesmy teraz w oknie godzin pracy. */
+export function isActiveNow(window: ActiveWindow, now: Date = new Date()): boolean {
+  return isWithinWindow(minuteOfDay(now), window.startMinute, window.endMinute);
+}
+
+/** Moment otwarcia okna pracy jako timestamp. */
+export function activeStartsAt(window: ActiveWindow, now: Date = new Date()): number {
+  return nextOccurrenceOf(window.startMinute, now);
+}
+
+/** Moment zamkniecia okna pracy jako timestamp. */
+export function activeEndsAt(window: ActiveWindow, now: Date = new Date()): number {
+  return nextOccurrenceOf(window.endMinute, now);
+}
+
+/**
+ * Ile pelnych minut zostalo do zamkniecia okna pracy.
+ *
+ * Poza oknem zwraca 0, a nie czas do jego konca. To celowe: miedzy bramka
+ * godzin pracy a startem sesji potrafi minac sporo czasu (samo zalogowanie
+ * z kodem z e-maila to nawet kilkanascie minut), wiec funkcja musi sama
+ * pilnowac, ze nie da budzetu na sesje zaczynana juz po godzinach.
+ */
+export function minutesLeftInWindow(window: ActiveWindow, now: Date = new Date()): number {
+  if (!isActiveNow(window, now)) return 0;
+  return Math.max(0, Math.floor((activeEndsAt(window, now) - now.getTime()) / MINUTE));
 }
 
 /** Czy jestesmy teraz w oknie ciszy. */
@@ -54,8 +119,8 @@ export function quietEndsAt(window: QuietWindow, now: Date = new Date()): number
   return nextOccurrenceOf(window.endMinute, now);
 }
 
-/** Opis okna ciszy do logu i panelu. */
-export function describeQuietWindow(window: QuietWindow): string {
+/** Opis okna (ciszy albo pracy) do logu i panelu. */
+export function describeWindow(window: QuietWindow): string {
   return `${formatMinuteOfDay(window.startMinute)}-${formatMinuteOfDay(window.endMinute)}`;
 }
 

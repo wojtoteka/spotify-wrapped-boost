@@ -42,6 +42,9 @@ export interface AppState {
   /** Wylosowane na dzis granice godzin ciszy (minuty od polnocy). */
   quietStartMinute: number | null;
   quietEndMinute: number | null;
+  /** Wylosowane na dzis granice godzin pracy (minuty od polnocy). */
+  activeStartMinute: number | null;
+  activeEndMinute: number | null;
   /** ISO timestamp ostatniego zapisu, czysto informacyjnie. */
   updatedAt: string;
 }
@@ -76,6 +79,7 @@ export type WorkerState =
   | 'playing'
   | 'break'
   | 'quiet_hours'
+  | 'outside_hours'
   | 'daily_limit'
   | 'paused_manual'
   | 'yielding_device'

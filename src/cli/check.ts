@@ -81,22 +81,58 @@ async function main(): Promise<void> {
       `${env.LONG_BREAK_MIN_MINUTES}-${env.LONG_BREAK_MAX_MINUTES} min`,
   );
   console.log(
-    `${OK}Cisza nocna: ${formatMinuteOfDay(env.quietStartMinute)}-${formatMinuteOfDay(env.quietEndMinute)} ` +
-      `(losowe przesuniecie +/-${env.QUIET_HOURS_JITTER_MINUTES} min)`,
-  );
-  console.log(
     `${OK}Limit dobowy: ${env.DAILY_MAX_LISTEN_MINUTES} min ` +
       `(${(env.DAILY_MAX_LISTEN_MINUTES / 60).toFixed(1)} h)`,
   );
 
-  const quietMinutes =
-    env.quietEndMinute > env.quietStartMinute
-      ? env.quietEndMinute - env.quietStartMinute
-      : 1440 - env.quietStartMinute + env.quietEndMinute;
-  const availableMinutes = 1440 - quietMinutes;
+  // godziny pracy i cisza nocna wykluczaja sie wzajemnie, obowiazuje jedno z nich
+  let availableMinutes: number;
+
+  if (env.ACTIVE_HOURS_ENABLED) {
+    const windowMinutes =
+      env.activeEndMinute > env.activeStartMinute
+        ? env.activeEndMinute - env.activeStartMinute
+        : 1440 - env.activeStartMinute + env.activeEndMinute;
+    availableMinutes = windowMinutes;
+
+    console.log(
+      `${OK}Godziny pracy: ${formatMinuteOfDay(env.activeStartMinute)}-${formatMinuteOfDay(env.activeEndMinute)} ` +
+        `(${(windowMinutes / 60).toFixed(1)} h na dobe, losowe przesuniecie +/-${env.ACTIVE_HOURS_JITTER_MINUTES} min)`,
+    );
+    console.log(`${OK}Cisza nocna: nieaktywna, zastapiona godzinami pracy`);
+
+    if (env.SESSION_MIN_MINUTES > windowMinutes) {
+      console.log(
+        `${WARN}SESSION_MIN_MINUTES (${env.SESSION_MIN_MINUTES}) przekracza dlugosc okna pracy ` +
+          `(${windowMinutes} min), kazda sesja bedzie przycinana do konca okna.`,
+      );
+    }
+    if (env.DAILY_MAX_LISTEN_MINUTES > windowMinutes) {
+      console.log(
+        `${WARN}DAILY_MAX_LISTEN_MINUTES (${env.DAILY_MAX_LISTEN_MINUTES}) jest wieksze niz okno pracy ` +
+          `(${windowMinutes} min), limit dobowy nigdy nie zadziala. To okno wyznacza gorna granice.`,
+      );
+    }
+  } else {
+    const quietMinutes =
+      env.quietEndMinute > env.quietStartMinute
+        ? env.quietEndMinute - env.quietStartMinute
+        : 1440 - env.quietStartMinute + env.quietEndMinute;
+    availableMinutes = 1440 - quietMinutes;
+
+    console.log(
+      `${OK}Cisza nocna: ${formatMinuteOfDay(env.quietStartMinute)}-${formatMinuteOfDay(env.quietEndMinute)} ` +
+        `(losowe przesuniecie +/-${env.QUIET_HOURS_JITTER_MINUTES} min)`,
+    );
+    console.log(
+      `${OK}Godziny pracy: wylaczone (ACTIVE_HOURS_ENABLED=false), program pracuje calodobowo ` +
+        `poza cisza nocna`,
+    );
+  }
+
   if (env.DAILY_MAX_LISTEN_MINUTES > availableMinutes * 0.85) {
     console.log(
-      `${WARN}Limit dobowy zajmuje ponad 85% czasu poza cisza nocna. ` +
+      `${WARN}Limit dobowy zajmuje ponad 85% dostepnego czasu doby. ` +
         `To wzorzec trudny do obronienia jako naturalny, rozwaz nizsza wartosc.`,
     );
   }
@@ -116,6 +152,23 @@ async function main(): Promise<void> {
     `${OK}Ustepowanie innym urzadzeniom: ` +
       `${env.YIELD_ON_FOREIGN_DEVICE ? `tak, sprawdzanie co ${env.YIELD_RECHECK_MINUTES} min` : 'nie'}`,
   );
+
+  heading('Powiadomienia webhook');
+  if (env.WEBHOOK_ENABLED) {
+    // sam adres jest sekretem, wiec pokazujemy tylko tyle, zeby dalo sie go rozpoznac
+    const shortUrl = env.WEBHOOK_URL.replace(/(https?:\/\/[^/]+\/).*/, '$1...');
+    console.log(`${OK}Wlaczone, adres: ${shortUrl}`);
+    console.log(`${OK}Wysylka od poziomu: ${env.WEBHOOK_MIN_LEVEL}`);
+    console.log(
+      env.DISCORD_USER_ID
+        ? `${OK}Ping uzytkownika Discorda ${env.DISCORD_USER_ID} od poziomu ${env.WEBHOOK_PING_LEVEL}`
+        : `${WARN}DISCORD_USER_ID puste, wiadomosci przyjda bez oznaczenia uzytkownika`,
+    );
+    console.log(`${OK}Wyciszanie powtorek: ${env.WEBHOOK_COOLDOWN_MINUTES} min na rodzaj zdarzenia`);
+    console.log(`        Test wysylki:  npm run webhook:test`);
+  } else {
+    console.log(`${OK}Wylaczone (WEBHOOK_ENABLED=false), o bledach dowiesz sie tylko z logu`);
+  }
 
   heading('Panel i baza danych');
   if (env.PANEL) {

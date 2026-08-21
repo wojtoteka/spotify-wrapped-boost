@@ -87,6 +87,12 @@ const EnvSchema = z.object({
   QUIET_HOURS_END: text('08:20'),
   QUIET_HOURS_JITTER_MINUTES: numeric(40).pipe(z.number().int().min(0).max(180)),
 
+  // godziny pracy: odwrotnosc ciszy nocnej, program gra WYLACZNIE w tym oknie
+  ACTIVE_HOURS_ENABLED: boolish(false),
+  ACTIVE_HOURS_START: text('00:00'),
+  ACTIVE_HOURS_END: text('08:00'),
+  ACTIVE_HOURS_JITTER_MINUTES: numeric(0).pipe(z.number().int().min(0).max(120)),
+
   // wybor playlist
   NO_REPEAT_WINDOW: numeric(1).pipe(z.number().int().min(0)),
   SHUFFLE: boolish(true),
@@ -105,6 +111,16 @@ const EnvSchema = z.object({
   // obchodzenie recaptcha przez CapMonster Cloud
   CAPTCHA_BYPASS_ENABLED: boolish(false),
   CAPMONSTER_API_KEY: text(''),
+
+  // powiadomienia webhook (Discord albo dowolny endpoint HTTP)
+  WEBHOOK_ENABLED: boolish(false),
+  WEBHOOK_URL: text(''),
+  WEBHOOK_FORMAT: text('auto').pipe(z.enum(['auto', 'discord', 'json'])),
+  WEBHOOK_USERNAME: text('spotify-wrapped-boost'),
+  WEBHOOK_MIN_LEVEL: text('warn').pipe(z.enum(['info', 'warn', 'error'])),
+  WEBHOOK_PING_LEVEL: text('warn').pipe(z.enum(['info', 'warn', 'error'])),
+  WEBHOOK_COOLDOWN_MINUTES: numeric(10).pipe(z.number().int().min(0).max(1440)),
+  DISCORD_USER_ID: text(''),
 
   // panel webowy
   PANEL: boolish(false),
@@ -127,6 +143,9 @@ export type Env = z.infer<typeof EnvSchema> & {
   /** Godziny ciszy przeliczone na minuty od polnocy. */
   quietStartMinute: number;
   quietEndMinute: number;
+  /** Godziny pracy przeliczone na minuty od polnocy (gdy ACTIVE_HOURS_ENABLED). */
+  activeStartMinute: number;
+  activeEndMinute: number;
 };
 
 export class ConfigError extends Error {}
@@ -176,6 +195,63 @@ function assertConsistency(env: z.infer<typeof EnvSchema>): void {
       'CAPTCHA_BYPASS_ENABLED=true wymaga CAPMONSTER_API_KEY (klucz z https://dash.capmonster.cloud/).',
     );
   }
+
+  if (env.WEBHOOK_ENABLED) {
+    if (!env.WEBHOOK_URL) {
+      throw new ConfigError(
+        'WEBHOOK_ENABLED=true wymaga WEBHOOK_URL. W Discordzie: ustawienia kanalu -> ' +
+          'Integracje -> Webhooki -> Nowy webhook -> Kopiuj adres URL webhooka.',
+      );
+    }
+    if (!/^https?:\/\//i.test(env.WEBHOOK_URL)) {
+      throw new ConfigError(`WEBHOOK_URL musi zaczynac sie od http:// albo https://, a jest "${env.WEBHOOK_URL}"`);
+    }
+    // id uzytkownika Discorda to sam ciag cyfr; wklejenie "@nick" jest czestym bledem
+    if (env.DISCORD_USER_ID && !/^\d{15,25}$/.test(env.DISCORD_USER_ID)) {
+      throw new ConfigError(
+        `DISCORD_USER_ID musi byc samym ciagiem cyfr (np. 284567891234567890), a jest "${env.DISCORD_USER_ID}". ` +
+          'Wlacz w Discordzie Ustawienia -> Zaawansowane -> Tryb dewelopera, kliknij swoj profil prawym ' +
+          'przyciskiem i wybierz "Kopiuj ID uzytkownika".',
+      );
+    }
+  }
+}
+
+/**
+ * Sprawdza okno godzin pracy.
+ * Osobno od `assertConsistency`, bo operuje juz na minutach od polnocy.
+ */
+function assertActiveWindow(
+  env: z.infer<typeof EnvSchema>,
+  startMinute: number,
+  endMinute: number,
+): void {
+  if (!env.ACTIVE_HOURS_ENABLED) return;
+
+  if (startMinute === endMinute) {
+    throw new ConfigError(
+      `ACTIVE_HOURS_START i ACTIVE_HOURS_END sa identyczne (${env.ACTIVE_HOURS_START}), ` +
+        'okno pracy mialoby zerowa dlugosc i program nigdy by nie zagral. ' +
+        'Na calodobowa prace ustaw ACTIVE_HOURS_ENABLED=false.',
+    );
+  }
+
+  const lengthMinutes =
+    endMinute > startMinute ? endMinute - startMinute : 1440 - startMinute + endMinute;
+
+  if (lengthMinutes < 10) {
+    throw new ConfigError(
+      `Okno godzin pracy (${env.ACTIVE_HOURS_START}-${env.ACTIVE_HOURS_END}) ma tylko ` +
+        `${lengthMinutes} min. Krotsze odtworzenia i tak nie licza sie w statystykach Spotify.`,
+    );
+  }
+
+  if (env.ACTIVE_HOURS_JITTER_MINUTES * 2 >= lengthMinutes) {
+    throw new ConfigError(
+      `ACTIVE_HOURS_JITTER_MINUTES (${env.ACTIVE_HOURS_JITTER_MINUTES}) jest za duze wobec ` +
+        `okna pracy o dlugosci ${lengthMinutes} min, losowanie moglo by je zamknac calkowicie.`,
+    );
+  }
 }
 
 let cached: Env | null = null;
@@ -196,10 +272,20 @@ export function loadEnv(): Env {
 
   const quietStartMinute = parseHHMM(parsed.data.QUIET_HOURS_START);
   const quietEndMinute = parseHHMM(parsed.data.QUIET_HOURS_END);
+  const activeStartMinute = parseHHMM(parsed.data.ACTIVE_HOURS_START);
+  const activeEndMinute = parseHHMM(parsed.data.ACTIVE_HOURS_END);
+
+  assertActiveWindow(parsed.data, activeStartMinute, activeEndMinute);
 
   // strefa czasowa musi byc ustawiona zanim cokolwiek policzy godziny lokalne
   process.env.TZ = parsed.data.TZ;
 
-  cached = { ...parsed.data, quietStartMinute, quietEndMinute };
+  cached = {
+    ...parsed.data,
+    quietStartMinute,
+    quietEndMinute,
+    activeStartMinute,
+    activeEndMinute,
+  };
   return cached;
 }

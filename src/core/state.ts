@@ -21,6 +21,8 @@ function emptyState(): AppState {
     recentPlaylistIds: [],
     quietStartMinute: null,
     quietEndMinute: null,
+    activeStartMinute: null,
+    activeEndMinute: null,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -46,6 +48,8 @@ function sanitize(raw: unknown): AppState {
       : [],
     quietStartMinute: isFiniteNumber(candidate.quietStartMinute) ? candidate.quietStartMinute : null,
     quietEndMinute: isFiniteNumber(candidate.quietEndMinute) ? candidate.quietEndMinute : null,
+    activeStartMinute: isFiniteNumber(candidate.activeStartMinute) ? candidate.activeStartMinute : null,
+    activeEndMinute: isFiniteNumber(candidate.activeEndMinute) ? candidate.activeEndMinute : null,
     updatedAt: typeof candidate.updatedAt === 'string' ? candidate.updatedAt : fallback.updatedAt,
   };
 }
@@ -113,9 +117,11 @@ export class StateStore {
     this.state.day = today;
     this.state.listenedMinutesToday = 0;
     this.state.sessionsToday = 0;
-    // godziny ciszy losowane sa na nowo kazdego dnia
+    // granice godzin ciszy i godzin pracy losowane sa na nowo kazdego dnia
     this.state.quietStartMinute = null;
     this.state.quietEndMinute = null;
+    this.state.activeStartMinute = null;
+    this.state.activeEndMinute = null;
     this.persist();
     return true;
   }
@@ -139,6 +145,13 @@ export class StateStore {
   setQuietWindow(startMinute: number, endMinute: number): void {
     this.state.quietStartMinute = startMinute;
     this.state.quietEndMinute = endMinute;
+    this.persist();
+  }
+
+  /** Zapisuje wylosowane na dzis granice godzin pracy. */
+  setActiveWindow(startMinute: number, endMinute: number): void {
+    this.state.activeStartMinute = startMinute;
+    this.state.activeEndMinute = endMinute;
     this.persist();
   }
 

@@ -5,7 +5,7 @@
  * to co i jak dlugo. Kolejnosc bramek jest istotna i celowa:
  *
  *   1. pauza z panelu      , czlowiek ma zawsze pierwszenstwo,
- *   2. godziny ciszy       , nikt nie slucha 24 h na dobe,
+ *   2. okno doby           , godziny pracy albo godziny ciszy (wzajemnie sie wykluczaja),
  *   3. limit dobowy        , twardy sufit minut,
  *   4. inne urzadzenie konta, jesli wlasciciel sam czegos slucha, ustepujemy,
  *   5. sesja + przerwa     , wlasciwe odtwarzanie.
@@ -22,6 +22,7 @@ import type {
   WorkerState,
 } from '../types.js';
 import type { Logger } from '../util/logger.js';
+import type { Notifier } from '../util/notifier.js';
 import type { Recorder } from '../db/repository.js';
 import { chance, randomInt } from '../util/random.js';
 import { MINUTE, SECOND, formatDuration, nextMidnight, sleep, sleepUntil } from '../util/time.js';
@@ -40,11 +41,15 @@ import {
   type DevicePersona,
 } from './persona.js';
 import {
+  activeStartsAt,
   clampSessionToBudget,
-  describeQuietWindow,
+  describeWindow,
+  isActiveNow,
   isQuietNow,
+  minutesLeftInWindow,
   planBreak,
   quietEndsAt,
+  resolveActiveWindow,
   resolveQuietWindow,
 } from './scheduler.js';
 
@@ -92,6 +97,7 @@ export class Orchestrator {
     private picker: PlaylistPicker,
     private readonly state: StateStore,
     private readonly recorder: Recorder,
+    private readonly notifier: Notifier,
     private readonly log: Logger,
     private readonly signal: AbortSignal,
   ) {}
@@ -137,7 +143,7 @@ export class Orchestrator {
     if (this.player && this.browser) return this.player;
 
     this.browser = await launchBrowser(this.env, this.log.child('browser'));
-    await ensureLoggedIn(this.browser.page, this.env, this.log.child('auth'), this.signal);
+    await ensureLoggedIn(this.browser.page, this.env, this.log.child('auth'), this.signal, this.notifier);
     await this.browser.saveAuthState();
     await this.verifyDrm();
 
@@ -171,6 +177,16 @@ export class Orchestrator {
         `a katalog WidevineCdm musi istniec w instalacji Chrome.`,
     );
     await this.recorder.logEvent('error', 'drm_missing', `Widevine niedostepny: ${drm.detail}`);
+    this.notifier.notify({
+      level: 'error',
+      kind: 'drm_missing',
+      title: 'Brak modulu Widevine, Spotify nie zagra',
+      message:
+        'Przegladarka nie ma dzialajacego DRM, wiec odtwarzanie nie ruszy ani na chwile. ' +
+        'Sprawdz BROWSER_CHANNEL (musi byc prawdziwy Chrome, nie Chromium), HEADLESS=false ' +
+        'oraz obecnosc katalogu WidevineCdm w instalacji Chrome.',
+      fields: { Szczegoly: drm.detail, Przegladarka: this.env.BROWSER_CHANNEL },
+    });
   }
 
   /** Zamyka przegladarke, zeby nastepny obieg wystartowal od czystego stanu. */
@@ -230,7 +246,7 @@ export class Orchestrator {
     if (!isQuietNow(window)) return false;
 
     const wakeAt = quietEndsAt(window);
-    const detail = `Cisza nocna (${describeQuietWindow(window)}), start za ${formatDuration(wakeAt - Date.now())}`;
+    const detail = `Cisza nocna (${describeWindow(window)}), start za ${formatDuration(wakeAt - Date.now())}`;
 
     this.log.info(detail);
     await this.player?.pause();
@@ -239,8 +255,49 @@ export class Orchestrator {
     // przegladarka nie musi stac otwarta przez pol nocy i marnowac pamieci VPS-a
     await this.teardownBrowser();
     await this.recorder.logEvent('info', 'quiet_hours', detail);
+    this.notifier.notify({
+      level: 'info',
+      kind: 'quiet_hours',
+      title: 'Cisza nocna',
+      message: detail,
+      fields: { Okno: describeWindow(window) },
+    });
 
     // budzimy sie tez na czas, gdyby panel chcial wczesniej wznowic
+    await this.sleepInterruptible(wakeAt - Date.now());
+    return true;
+  }
+
+  /**
+   * Godziny pracy, odwrotnosc ciszy nocnej.
+   * Gdy ACTIVE_HOURS_ENABLED=true, program gra wylacznie w zadanym oknie
+   * (np. 00:00-08:00) i przesypia cala reszte doby. Zwraca true, gdy
+   * jestesmy teraz poza oknem.
+   */
+  private async handleActiveHours(): Promise<boolean> {
+    const window = resolveActiveWindow(this.env, this.state);
+    if (isActiveNow(window)) return false;
+
+    const wakeAt = activeStartsAt(window);
+    const detail =
+      `Poza godzinami pracy (${describeWindow(window)}), ` +
+      `start za ${formatDuration(wakeAt - Date.now())}`;
+
+    this.log.info(detail);
+    await this.player?.pause();
+    await this.setPhase('outside_hours', detail, new Date(wakeAt));
+
+    // do rana przegladarka tylko zjadalaby pamiec VPS-a
+    await this.teardownBrowser();
+    await this.recorder.logEvent('info', 'outside_hours', detail);
+    this.notifier.notify({
+      level: 'info',
+      kind: 'outside_hours',
+      title: 'Poza godzinami pracy',
+      message: detail,
+      fields: { Okno: describeWindow(window) },
+    });
+
     await this.sleepInterruptible(wakeAt - Date.now());
     return true;
   }
@@ -260,6 +317,16 @@ export class Orchestrator {
     await this.setPhase('daily_limit', detail, new Date(resetAt));
     await this.teardownBrowser();
     await this.recorder.logEvent('info', 'daily_limit', detail);
+    this.notifier.notify({
+      level: 'info',
+      kind: 'daily_limit',
+      title: 'Limit dobowy wyczerpany',
+      message: detail,
+      fields: {
+        Odsluchane: `${Math.round(this.state.current.listenedMinutesToday)} min`,
+        Limit: `${this.env.DAILY_MAX_LISTEN_MINUTES} min`,
+      },
+    });
 
     await this.sleepInterruptible(resetAt - Date.now());
     return true;
@@ -286,6 +353,13 @@ export class Orchestrator {
     this.log.warn(detail);
     await this.setPhase('yielding_device', detail, new Date(Date.now() + recheckMs));
     await this.recorder.logEvent('warn', 'device_conflict', detail);
+    this.notifier.notify({
+      level: 'info',
+      kind: 'device_conflict',
+      title: 'Konto gra na innym urzadzeniu',
+      message: detail,
+      fields: { Urzadzenie: device },
+    });
 
     await this.sleepInterruptible(recheckMs);
     return true;
@@ -508,7 +582,13 @@ export class Orchestrator {
     this.state.rollDay();
 
     if (await this.handleManualPause()) return;
-    if (await this.handleQuietHours()) return;
+    // godziny pracy i godziny ciszy opisuja te sama doba z dwoch stron,
+    // wiec obowiazuje dokladnie jedno z nich
+    if (this.env.ACTIVE_HOURS_ENABLED) {
+      if (await this.handleActiveHours()) return;
+    } else if (await this.handleQuietHours()) {
+      return;
+    }
     if (await this.handleDailyLimit()) return;
 
     const player = await this.ensureBrowser();
@@ -522,11 +602,21 @@ export class Orchestrator {
     const baseMax = playlist.maxMinutes ?? this.env.SESSION_MAX_MINUTES;
     const requested = personaSessionMinutes(persona, baseMin, baseMax);
 
-    const minutes = clampSessionToBudget(
-      requested,
-      this.state.remainingMinutes(this.env.DAILY_MAX_LISTEN_MINUTES),
-    );
-    if (minutes === 0) return; // budzet dobiegl konca miedzy bramkami
+    // budzet to limit dobowy, a przy wlaczonych godzinach pracy dodatkowo to,
+    // co zostalo do zamkniecia okna: sesja nie ma prawa przekroczyc jego konca
+    let budgetMinutes = this.state.remainingMinutes(this.env.DAILY_MAX_LISTEN_MINUTES);
+    if (this.env.ACTIVE_HOURS_ENABLED) {
+      const window = resolveActiveWindow(this.env, this.state);
+      budgetMinutes = Math.min(budgetMinutes, minutesLeftInWindow(window));
+    }
+
+    const minutes = clampSessionToBudget(requested, budgetMinutes);
+    if (minutes === 0) {
+      // resztka budzetu jest za krotka na sensowna sesje. Bez tej pauzy petla
+      // krecilaby sie na pusto az do najblizszej bramki (konca okna albo polnocy)
+      await sleep(MINUTE, this.signal);
+      return;
+    }
 
     await this.runSession(player, playlist, persona, minutes);
     await this.takeBreak();
@@ -549,10 +639,35 @@ export class Orchestrator {
 
     await this.setPhase('starting', 'Uruchamianie');
     await this.recorder.logEvent('info', 'worker_start', `Worker wystartowal (PID ${process.pid})`);
+    this.notifier.notify({
+      level: 'info',
+      kind: 'worker_start',
+      title: 'Worker wystartowal',
+      message: `Program ruszyl i zaczyna prace wedlug harmonogramu.`,
+      fields: {
+        Harmonogram: this.env.ACTIVE_HOURS_ENABLED
+          ? `godziny pracy ${this.env.ACTIVE_HOURS_START}-${this.env.ACTIVE_HOURS_END}`
+          : `cisza nocna ${this.env.QUIET_HOURS_START}-${this.env.QUIET_HOURS_END}`,
+        'Limit dobowy': `${this.env.DAILY_MAX_LISTEN_MINUTES} min`,
+        Playlisty: String(this.playlists.filter((playlist) => playlist.weight > 0).length),
+      },
+    });
 
     while (!this.signal.aborted) {
       try {
         await this.cycle();
+
+        // powrot do normy po serii bledow zasluguje na osobna wiadomosc,
+        // inaczej na Discordzie zostaje sam alarm bez informacji o koncu awarii
+        if (this.consecutiveFailures > 0) {
+          this.log.info('Obieg petli znowu przeszedl bez bledu');
+          this.notifier.notify({
+            level: 'warn',
+            kind: 'recovered',
+            title: 'Wrocilo do normy',
+            message: `Po ${this.consecutiveFailures} nieudanych probach program dziala poprawnie.`,
+          });
+        }
         this.consecutiveFailures = 0;
       } catch (err) {
         if (this.signal.aborted) break;
@@ -566,6 +681,16 @@ export class Orchestrator {
         );
         await this.recorder.logEvent('error', 'cycle_error', message);
         await this.setPhase('error', `Blad: ${message}`.slice(0, 250));
+        this.notifier.notify({
+          level: 'error',
+          kind: 'cycle_error',
+          title: 'Blad w petli programu',
+          message,
+          fields: {
+            Proba: `${this.consecutiveFailures}/${this.env.MAX_CONSECUTIVE_FAILURES}`,
+            Playlista: this.snapshot.playlistName || '-',
+          },
+        });
 
         // przegladarka po bledzie bywa w stanie nie do odratowania -
         // taniej jest ja wymienic niz zgadywac, co dokladnie sie zepsulo
@@ -579,6 +704,15 @@ export class Orchestrator {
             'cooldown',
             `Seria ${this.consecutiveFailures} bledow, przerwa ${cooldown} min`,
           );
+          this.notifier.notify({
+            level: 'error',
+            kind: 'cooldown',
+            title: 'Seria bledow, program robi przerwe',
+            message:
+              `Program nie zdolal wykonac ${this.consecutiveFailures} obiegow petli z rzedu ` +
+              `i wstrzymuje sie na ${cooldown} min. Zajrzyj do logu, jesli to sie powtarza.`,
+            fields: { 'Ostatni blad': message.slice(0, 900) },
+          });
           await this.setPhase(
             'error',
             `Seria bledow, kolejna proba za ${cooldown} min`,
@@ -606,6 +740,15 @@ export class Orchestrator {
     }
     await this.setPhase('stopped', 'Zatrzymany');
     await this.recorder.logEvent('info', 'worker_stop', 'Worker zatrzymany');
+    this.notifier.notify({
+      level: 'warn',
+      kind: 'worker_stop',
+      title: 'Worker zatrzymany',
+      message:
+        'Program konczy prace. Jesli nie zatrzymales go samodzielnie, sprawdz ' +
+        'pm2 status albo systemctl status spotify-wrapped-boost.',
+    });
     await this.teardownBrowser();
+    await this.notifier.flush();
   }
 }

@@ -217,7 +217,7 @@ const editorHtml = editorRows
 const events = [
   ['21.08.2026, 14:12', 'info', 'worker_start', 'Worker wystartowal (PID 24188)'],
   ['21.08.2026, 10:34', 'warn', 'device_conflict', 'Konto gra na innym urzadzeniu (iPhone Wojtka), ustepuje, sprawdzam ponownie za 10 min'],
-  ['21.08.2026, 08:03', 'info', 'quiet_hours', 'Cisza nocna (01:52-07:44), start za 6h 12m'],
+  ['21.08.2026, 08:03', 'info', 'outside_hours', 'Poza godzinami pracy (23:52-08:07), start za 15h 49m'],
   ['20.08.2026, 23:47', 'info', 'daily_limit', 'Limit dobowy wyczerpany (600/600 min), reset o polnocy'],
   ['20.08.2026, 19:21', 'error', 'cycle_error', 'Trzy nieudane proby wznowienia odtwarzania z rzedu'],
 ];
@@ -292,7 +292,7 @@ const panelBody = `
         <p class="eyebrow">na zywo</p>
         <h1>Pulpit</h1>
       </div>
-      <p>cisza nocna wg .env: 01:30-08:20 &middot; dzis wylosowano 01:52-07:44</p>
+      <p>godziny pracy wg .env: 00:00-08:00 &middot; dzis wylosowano 23:52-08:07</p>
     </div>
 
     <div class="card card--status card--tone-good">
@@ -397,6 +397,35 @@ const panelBody = `
 
     <div class="card">
       <div class="card-head">
+        <h2>Harmonogram i powiadomienia</h2>
+        <p>ustawienia z pliku .env, zmiana wymaga restartu workera</p>
+      </div>
+      <div class="grid grid-4">
+        <div class="tile">
+          <div class="tile-label">Tryb doby</div>
+          <div class="tile-value" style="font-size:17px">Godziny pracy</div>
+          <div class="tile-note">gra tylko w wybranym oknie</div>
+        </div>
+        <div class="tile">
+          <div class="tile-label">Okno pracy</div>
+          <div class="tile-value" style="font-size:17px">00:00-08:00</div>
+          <div class="tile-note">losowe przesuniecie +/-15 min</div>
+        </div>
+        <div class="tile">
+          <div class="tile-label">Limit dobowy</div>
+          <div class="tile-value" style="font-size:17px">10.0 h</div>
+          <div class="tile-note">wiekszy niz okno, granice wyznacza okno</div>
+        </div>
+        <div class="tile">
+          <div class="tile-label">Powiadomienia</div>
+          <div class="tile-value" style="font-size:17px">Webhook wlaczony</div>
+          <div class="tile-note">od poziomu warn, ping Discord od warn</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
         <h2>Stan workera (data/state.json)</h2>
         <p>to, czym program kieruje sie miedzy restartami</p>
       </div>
@@ -411,8 +440,9 @@ const panelBody = `
           <div class="tile-note">lacznie 141</div>
         </div>
         <div class="tile">
-          <div class="tile-label">Cisza dzis</div>
-          <div class="tile-value" style="font-size:17px">01:52-07:44</div>
+          <div class="tile-label">Godziny pracy dzis</div>
+          <div class="tile-value" style="font-size:17px">23:52-08:07</div>
+          <div class="tile-note">gra tylko w tym oknie</div>
         </div>
         <div class="tile">
           <div class="tile-label">Ostatnio grane</div>

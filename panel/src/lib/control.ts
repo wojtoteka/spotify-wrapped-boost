@@ -85,7 +85,7 @@ export async function pauseWorker(
     `UPDATE control
         SET mode = 'pause',
             paused_until = ${minutes === null ? 'NULL' : 'DATE_ADD(NOW(), INTERVAL ? MINUTE)'},
-            reason = ? updated_by = ? updated_at = NOW()
+            reason = ?, updated_by = ?, updated_at = NOW()
       WHERE id = 1`,
     minutes === null
       ? [reason.slice(0, 190), by.slice(0, 190)]
@@ -97,7 +97,7 @@ export async function pauseWorker(
 export async function resumeWorker(by: string): Promise<void> {
   await execute(
     `UPDATE control
-        SET mode = 'run', paused_until = NULL, reason = '', updated_by = ? updated_at = NOW()
+        SET mode = 'run', paused_until = NULL, reason = '', updated_by = ?, updated_at = NOW()
       WHERE id = 1`,
     [by.slice(0, 190)],
   );

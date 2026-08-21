@@ -70,6 +70,8 @@ export interface StateFile {
   recentPlaylistIds: string[];
   quietStartMinute: number | null;
   quietEndMinute: number | null;
+  activeStartMinute: number | null;
+  activeEndMinute: number | null;
   updatedAt: string;
 }
 

@@ -55,6 +55,26 @@ export const panelEnv = {
   quietStart: text('QUIET_HOURS_START', '01:30'),
   quietEnd: text('QUIET_HOURS_END', '08:20'),
   controlPollSeconds: number('CONTROL_POLL_SECONDS', 15),
+
+  /**
+   * Godziny pracy, czyli odwrotnosc ciszy nocnej. Gdy wlaczone, worker gra
+   * wylacznie w tym oknie, a cisza nocna przestaje obowiazywac.
+   */
+  activeHours: {
+    enabled: bool('ACTIVE_HOURS_ENABLED', false),
+    start: text('ACTIVE_HOURS_START', '00:00'),
+    end: text('ACTIVE_HOURS_END', '08:00'),
+    jitterMinutes: number('ACTIVE_HOURS_JITTER_MINUTES', 0),
+  },
+
+  /** Powiadomienia webhook. Sam adres zostaje w .env, panel pokazuje sam fakt. */
+  webhook: {
+    enabled: bool('WEBHOOK_ENABLED', false),
+    minLevel: text('WEBHOOK_MIN_LEVEL', 'warn'),
+    pingLevel: text('WEBHOOK_PING_LEVEL', 'warn'),
+    discordUserId: text('DISCORD_USER_ID', ''),
+    cooldownMinutes: number('WEBHOOK_COOLDOWN_MINUTES', 10),
+  },
 } as const;
 
 /** Auth.js wymaga sekretu; brak zatrzymuje panel z czytelnym komunikatem. */

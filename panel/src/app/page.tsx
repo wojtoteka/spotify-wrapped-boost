@@ -27,6 +27,23 @@ const END_REASONS: Record<string, string> = {
   error: 'blad',
 };
 
+/** Dlugosc okna doby w minutach, obsluguje przejscie przez polnoc. */
+function windowLengthMinutes(startMinute: number, endMinute: number): number {
+  return endMinute > startMinute ? endMinute - startMinute : 1440 - startMinute + endMinute;
+}
+
+/** "HH:MM" na minuty od polnocy; przy nieczytelnym wpisie zwraca null. */
+function clockToMinute(value: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+
+  return hours * 60 + minutes;
+}
+
 export default async function DashboardPage() {
   await requireUser();
 
@@ -51,6 +68,31 @@ export default async function DashboardPage() {
     readStateFile(),
   ]);
 
+  // Godziny pracy i cisza nocna opisuja te sama doba z dwoch stron i wykluczaja
+  // sie wzajemnie, wiec panel pokazuje wylacznie to okno, ktore faktycznie dziala.
+  const { activeHours, webhook } = panelEnv;
+
+  const plannedWindow = activeHours.enabled
+    ? `${activeHours.start}-${activeHours.end}`
+    : `${panelEnv.quietStart}-${panelEnv.quietEnd}`;
+
+  const rolledStart = activeHours.enabled ? state?.activeStartMinute : state?.quietStartMinute;
+  const rolledEnd = activeHours.enabled ? state?.activeEndMinute : state?.quietEndMinute;
+  const rolledWindow =
+    rolledStart != null && rolledEnd != null
+      ? `${minuteToClock(rolledStart)}-${minuteToClock(rolledEnd)}`
+      : null;
+
+  // ile godzin na dobe worker w ogole moze grac przy tych ustawieniach
+  const plannedStartMinute = clockToMinute(activeHours.enabled ? activeHours.start : panelEnv.quietStart);
+  const plannedEndMinute = clockToMinute(activeHours.enabled ? activeHours.end : panelEnv.quietEnd);
+  const windowMinutes =
+    plannedStartMinute != null && plannedEndMinute != null
+      ? windowLengthMinutes(plannedStartMinute, plannedEndMinute)
+      : null;
+  const availableMinutes =
+    windowMinutes === null ? null : activeHours.enabled ? windowMinutes : 1440 - windowMinutes;
+
   return (
     <>
       <div className="card-head">
@@ -59,9 +101,8 @@ export default async function DashboardPage() {
           <h1>Pulpit</h1>
         </div>
         <p>
-          cisza nocna wg .env: {panelEnv.quietStart}-{panelEnv.quietEnd}
-          {state?.quietStartMinute != null &&
-            ` · dzis wylosowano ${minuteToClock(state.quietStartMinute)}-${minuteToClock(state.quietEndMinute)}`}
+          {activeHours.enabled ? 'godziny pracy' : 'cisza nocna'} wg .env: {plannedWindow}
+          {rolledWindow && ` · dzis wylosowano ${rolledWindow}`}
         </p>
       </div>
 
@@ -140,6 +181,68 @@ export default async function DashboardPage() {
         )}
       </div>
 
+      <div className="card">
+        <div className="card-head">
+          <h2>Harmonogram i powiadomienia</h2>
+          <p>ustawienia z pliku .env, zmiana wymaga restartu workera</p>
+        </div>
+
+        <div className="grid grid-4">
+          <div className="tile">
+            <div className="tile-label">Tryb doby</div>
+            <div className="tile-value" style={{ fontSize: 16 }}>
+              {activeHours.enabled ? 'Godziny pracy' : 'Calodobowo'}
+            </div>
+            <div className="tile-note">
+              {activeHours.enabled
+                ? 'gra tylko w wybranym oknie'
+                : 'gra caly czas poza cisza nocna'}
+            </div>
+          </div>
+
+          <div className="tile">
+            <div className="tile-label">{activeHours.enabled ? 'Okno pracy' : 'Cisza nocna'}</div>
+            <div className="tile-value" style={{ fontSize: 16 }}>
+              {plannedWindow}
+            </div>
+            <div className="tile-note">
+              {activeHours.enabled && activeHours.jitterMinutes > 0
+                ? `losowe przesuniecie +/-${activeHours.jitterMinutes} min`
+                : availableMinutes !== null
+                  ? `${minutesToHours(availableMinutes)} h dostepne na dobe`
+                  : 'nieczytelny zapis godzin w .env'}
+            </div>
+          </div>
+
+          <div className="tile">
+            <div className="tile-label">Limit dobowy</div>
+            <div className="tile-value" style={{ fontSize: 16 }}>
+              {minutesToHours(panelEnv.dailyLimitMinutes)} h
+            </div>
+            <div className="tile-note">
+              {availableMinutes !== null && panelEnv.dailyLimitMinutes >= availableMinutes
+                ? 'wiekszy niz okno, granice wyznacza okno'
+                : minutesToHuman(panelEnv.dailyLimitMinutes)}
+            </div>
+          </div>
+
+          <div className="tile">
+            <div className="tile-label">Powiadomienia</div>
+            <div className="tile-value" style={{ fontSize: 16 }}>
+              {webhook.enabled ? 'Webhook wlaczony' : 'Wylaczone'}
+            </div>
+            <div className="tile-note">
+              {webhook.enabled
+                ? `od poziomu ${webhook.minLevel}` +
+                  (webhook.discordUserId
+                    ? `, ping Discord od ${webhook.pingLevel}`
+                    : ', bez pingu uzytkownika')
+                : 'WEBHOOK_ENABLED=false'}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {state && (
         <div className="card">
           <div className="card-head">
@@ -159,10 +262,13 @@ export default async function DashboardPage() {
               <div className="tile-note">lacznie {state.sessionsTotal}</div>
             </div>
             <div className="tile">
-              <div className="tile-label">Cisza dzis</div>
-              <div className="tile-value" style={{ fontSize: 16 }}>
-                {minuteToClock(state.quietStartMinute)}-{minuteToClock(state.quietEndMinute)}
+              <div className="tile-label">
+                {activeHours.enabled ? 'Godziny pracy dzis' : 'Cisza dzis'}
               </div>
+              <div className="tile-value" style={{ fontSize: 16 }}>
+                {rolledWindow ?? '-'}
+              </div>
+              <div className="tile-note">{activeHours.enabled ? 'gra tylko w tym oknie' : 'nie gra w tym oknie'}</div>
             </div>
             <div className="tile">
               <div className="tile-label">Ostatnio grane</div>
