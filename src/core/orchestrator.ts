@@ -325,7 +325,18 @@ export class Orchestrator {
     // bez tego Spotify Connect skierowalby muzyke na ostatnio uzywane urzadzenie
     // konta (np. otwarta aplikacje desktopowa) i program sterowalby nia zamiast
     // grac u siebie
-    await player.connectToWebPlayer();
+    if (!(await player.connectToWebPlayer())) {
+      // najczesciej: wlasciciel konta wlaczyl muzyke, gdy ladowala sie strona
+      // playlisty. Odpuszczamy cala sesje - zaden wpis w historii nie powstaje,
+      // a po przerwie bramka sprawdzi sytuacje od nowa
+      this.log.warn('Odpuszczam sesje, odtwarzanie nalezy teraz do innego urzadzenia');
+      await this.recorder.logEvent(
+        'warn',
+        'device_conflict',
+        'Sesja pominieta, odtwarzania nie udalo sie przeniesc na web player',
+      );
+      return;
+    }
 
     if (!(await player.startPlayback())) {
       // test DRM zrobiony przy starcie przegladarki pozwala od razu wskazac winnego

@@ -347,6 +347,15 @@ export class SpotifyPlayer {
     const device = await this.targetDeviceName();
     if (!device) return true; // juz gramy u siebie
 
+    // Druga linia obrony. Bramka przed sesja sprawdza obce urzadzenie, ale potem
+    // mija jeszcze kilkanascie sekund na otwarcie strony playlisty - wlasciciel
+    // konta mogl w tym oknie wlaczyc muzyke. Grajacego sprzetu nie odbieramy
+    // nigdy, nawet jesli bramka wczesniej dala zielone swiatlo.
+    if (await this.isPlaying(2_500)) {
+      this.log.warn(`Na "${device}" wlasnie leci muzyka, nie przejmuje odtwarzania`);
+      return false;
+    }
+
     this.log.info(`Odtwarzanie celuje w "${device}", przenosze je na ten web player`);
 
     if (!(await clickFirst(this.page, SELECTORS.deviceBanner, 5_000))) {
