@@ -24,6 +24,7 @@ import { StateStore } from './core/state.js';
 import { configureLogger, createLogger } from './util/logger.js';
 import { LockError, acquireLock } from './util/lock.js';
 import { type Notifier, createNotifier } from './util/notifier.js';
+import { watchOwner } from './util/owner.js';
 
 /**
  * Notyfikator dostepny takze dla obslugi bledow krytycznych na dole pliku.
@@ -92,18 +93,24 @@ async function main(): Promise<void> {
   const controller = new AbortController();
   let shuttingDown = false;
 
-  const requestShutdown = (signalName: string): void => {
+  const requestShutdown = (cause: string): void => {
     if (shuttingDown) {
-      log.warn(`${signalName} ponownie, koncze natychmiast`);
+      log.warn(`${cause}, a zamykanie juz trwa - koncze natychmiast`);
       process.exit(130);
     }
     shuttingDown = true;
-    log.info(`Odebrano ${signalName}, zamykam sie porzadnie`);
+    log.info(`${cause}, zamykam sie porzadnie`);
     controller.abort();
   };
 
-  process.on('SIGINT', () => requestShutdown('SIGINT'));
-  process.on('SIGTERM', () => requestShutdown('SIGTERM'));
+  process.on('SIGINT', () => requestShutdown('Odebrano SIGINT'));
+  process.on('SIGTERM', () => requestShutdown('Odebrano SIGTERM'));
+
+  // --- panel jako wlasciciel procesu ---------------------------------------
+  // Worker uruchomiony z panelu konczy prace razem z nim: zamkniecie panelu ma
+  // znaczyc to, na co wyglada. Zamykanie idzie ta sama droga co po Ctrl+C,
+  // wiec biezaca sesja zostaje domknieta, a statystyki zapisane.
+  const owner = watchOwner(env.DATA_DIR, requestShutdown);
 
   const orchestrator = new Orchestrator(
     env,
@@ -134,6 +141,7 @@ async function main(): Promise<void> {
   try {
     await orchestrator.run();
   } finally {
+    owner.stop();
     unwatchFile(musicPath);
     await notifier.flush();
     await recorder.close();

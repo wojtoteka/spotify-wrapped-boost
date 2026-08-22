@@ -1,6 +1,9 @@
-/** Wspolne czytanie adresu panelu z glownego .env projektu. */
+/** Wspolne czytanie glownego .env projektu: adres panelu i katalog danych. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+
+/** Glowny .env projektu, panel stoi pietro nizej. */
+const projectEnvFile = resolve(process.cwd(), '..', '.env');
 
 function readEnvFile(path) {
   try {
@@ -16,7 +19,7 @@ function readEnvFile(path) {
 }
 
 export function resolvePanelAddress() {
-  const env = { ...readEnvFile(resolve(process.cwd(), '..', '.env')), ...process.env };
+  const env = { ...readEnvFile(projectEnvFile), ...process.env };
 
   const port = Number(env.PANEL_PORT || 3000);
   const host = env.PANEL_HOST || '127.0.0.1';
@@ -26,4 +29,10 @@ export function resolvePanelAddress() {
   }
 
   return { host, port: Number.isFinite(port) ? port : 3000 };
+}
+
+/** Katalog danych workera, ten sam, ktory widzi panel i sam worker. */
+export function resolveDataDir() {
+  const env = { ...readEnvFile(projectEnvFile), ...process.env };
+  return resolve(process.cwd(), '..', (env.DATA_DIR || './data').replace(/^\.\//, ''));
 }

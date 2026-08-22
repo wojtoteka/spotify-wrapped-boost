@@ -100,6 +100,21 @@ więc panel robi to bezpośrednio: czyta plik blokady `data/worker.lock`, żeby
 wiedzieć, czy proces żyje, i startuje go tak samo jak `npm start`. Działa to
 tylko wtedy, gdy panel i worker stoją na **tej samej maszynie**.
 
+Worker uruchomiony z panelu **należy do panelu i kończy pracę razem z nim**.
+Zamknięcie panelu ma znaczyć to, na co wygląda - bez tego łatwo zamknąć okno
+w przekonaniu, że program został wyłączony, podczas gdy ten gra dalej w tle,
+bez żadnego śladu na ekranie. Pilnuje tego sam worker: dostaje w zmiennej
+`SWB_OWNER_PID` numer procesu panelu, sprawdza go co 3 sekundy i po jego
+zniknięciu zamyka się tą samą drogą co po `Ctrl+C` - domyka bieżącą sesję,
+zapisuje statystyki i zwalnia blokadę. Nadzór siedzi po stronie workera, bo
+panel ubity twardo (zamknięte okno terminala, awaria zasilania) nie miałby jak
+wydać ostatniego polecenia, a na Windowsie i tak nie byłoby to porządne
+zamknięcie, tylko urwanie procesu w połowie sesji.
+
+Workera uruchomionego **osobno** - przez `npm start` albo przez PM2 - to nie
+dotyczy: nie ma właściciela, żyje własnym życiem, a panel tylko nim steruje.
+Tak właśnie wygląda praca 24/7 na serwerze.
+
 Plik `music.json` jest wspólny, panel go zapisuje, worker śledzi czas
 modyfikacji co 10 sekund i przeładowuje listę **bez restartu**.
 
@@ -502,6 +517,11 @@ proces od razu, zostawiając osierocony plik blokady - następny start przejmuje
 go sam. Każde z tych poleceń trafia do dziennika zdarzeń razem z adresem osoby,
 która kliknęła.
 
+Karta mówi też, **czyj jest ten worker**: uruchomiony z panelu zatrzyma się
+razem z nim, uruchomiony osobno (`npm start`, PM2) przetrwa zamknięcie panelu.
+Przy wyjściu panel wypisuje w terminalu, co dzieje się z workerem, więc `Ctrl+C`
+nie zostawia pytania, czy coś jeszcze gra w tle.
+
 **Restart** to zatrzymanie i start w jednym kliknięciu, i jest tu po coś
 konkretnego: prawie wszystko z `.env` (godziny pracy, limit dobowy,
 powiadomienia, klucze do Web API) worker czyta **raz, przy starcie**. Bez
@@ -512,7 +532,11 @@ o co poproszono, niż protestować, że stan się nie zgadza.
 
 > Pod PM2 albo systemd zatrzymanie z panelu zadziała tylko na chwilę: nadzorca
 > zobaczy martwy proces i podniesie go z powrotem. Tam zatrzymuj workera
-> poleceniem `pm2 stop spotify-wrapped-boost`, a panelu używaj do pauzy.
+> poleceniem `pm2 stop swb-worker`, a panelu używaj do pauzy.
+>
+> Z tego samego powodu na serwerze uruchamiaj workera przez PM2, a nie
+> przyciskiem w panelu: proces wystartowany z panelu jest do niego przypisany
+> i zniknie przy najbliższym restarcie panelu.
 
 Minuty trafiają do bazy **w trakcie sesji**, przy każdym sprawdzeniu stanu
 odtwarzania (co 45-120 s wg `HEALTH_CHECK_*`), a nie dopiero na jej koniec.

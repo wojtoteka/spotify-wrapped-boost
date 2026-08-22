@@ -8,6 +8,15 @@
  * moze uruchomic wylacznie workera stojacego obok siebie, na tym samym
  * systemie plikow.
  *
+ * Worker uruchomiony stad nalezy do panelu i konczy prace razem z nim.
+ * Zamkniecie panelu ma znaczyc to, na co wyglada: bez tego ktos zamyka okno
+ * w przekonaniu, ze wylaczyl program, a ten gra dalej w tle - bez zadnego
+ * sladu na ekranie. Sam mechanizm siedzi po stronie workera (src/util/owner.ts),
+ * bo panel ubity twardo nie ma jak wydac ostatniego polecenia; tutaj zostaje
+ * przekazanie numeru procesu i zapis, ktorego workera panel prowadzi.
+ * Workera odpalonego recznie (`npm start`) ani przez PM2 to nie dotyczy -
+ * tamten nie ma wlasciciela i zyje wlasnym zyciem.
+ *
  * Zrodlem prawdy o tym, czy worker dziala, jest ten sam plik blokady
  * (data/worker.lock), ktorego worker uzywa do pilnowania pojedynczej
  * instancji. Dzieki temu panel i worker nigdy nie maja dwoch roznych zdan
@@ -18,7 +27,7 @@
  */
 import 'server-only';
 import { spawn } from 'node:child_process';
-import { existsSync, openSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parse as parseDotenv } from 'dotenv';
@@ -34,6 +43,27 @@ const entryFile = resolve(projectRoot, 'dist', 'index.js');
 const lockFile = resolve(panelEnv.dataDir, 'worker.lock');
 
 /**
+ * Zapis o tym, ktorego workera panel prowadzi. Czyta go worker, zeby odroznic
+ * zywego wlasciciela od procesu, ktoremu system oddal numer po panelu.
+ * Ta sama nazwa jest w src/util/owner.ts, po obu stronach musi pozostac zgodna.
+ */
+const ownerFile = resolve(panelEnv.dataDir, 'worker-owner.json');
+
+/**
+ * Numer procesu, ktorego zycie wyznacza zycie panelu.
+ *
+ * Nie zawsze jest to `process.pid`: w trybie deweloperskim Next potrafi trzymac
+ * obsluge zadan w procesie potomnym, wymienianym w trakcie pracy. Workera ma
+ * zatrzymywac dopiero zamkniecie calego panelu, dlatego opakowanie
+ * (panel/scripts/run-next.mjs) podaje w SWB_PANEL_PID swoj wlasny numer - ten
+ * trwa dokladnie tyle, co panel. Bez opakowania zostaje wlasny proces.
+ */
+const panelPid = ((): number => {
+  const declared = Number.parseInt(process.env.SWB_PANEL_PID ?? '', 10);
+  return Number.isInteger(declared) && declared > 0 ? declared : process.pid;
+})();
+
+/**
  * Wyjscie standardowe workera. Swoje logi worker pisze sam do LOG_FILE,
  * ale bledy startu (zla konfiguracja, zajeta blokada) lecza na stdout,
  * zanim logger w ogole wstanie. Bez tego pliku panel nie mialby czym
@@ -46,6 +76,8 @@ export interface WorkerProcess {
   pid: number | null;
   /** Czy worker jest zbudowany, bez dist/index.js nie ma czego uruchamiac. */
   built: boolean;
+  /** Czy to panel go uruchomil, a wiec czy zniknie razem z panelem. */
+  startedByPanel: boolean;
 }
 
 /**
@@ -84,12 +116,54 @@ function lockedPid(): number | null {
   }
 }
 
+/** Numer workera zapisany w znaczniku; null, gdy znacznika nie ma. */
+function ownedWorkerPid(): number | null {
+  try {
+    const marker: unknown = JSON.parse(readFileSync(ownerFile, 'utf8'));
+    const pid = (marker as { workerPid?: unknown }).workerPid;
+    return typeof pid === 'number' && Number.isInteger(pid) && pid > 0 ? pid : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Oglasza, ze ten worker nalezy do tego panelu. */
+function claimWorker(workerPid: number): void {
+  try {
+    writeFileSync(
+      ownerFile,
+      JSON.stringify({ workerPid, ownerPid: panelPid, startedAt: Date.now() }),
+      'utf8',
+    );
+  } catch {
+    // Brak zapisu nie jest powodem do przerwania startu: worker dostal numer
+    // panelu w zmiennej srodowiskowej i to on jest wlasciwym nadzorem.
+    // Znacznik tylko go doprecyzowuje.
+  }
+}
+
+/** Zdejmuje znacznik, gdy panel przestaje prowadzic workera. */
+function releaseWorker(): void {
+  try {
+    rmSync(ownerFile, { force: true });
+  } catch {
+    // znacznik po martwym procesie i tak nie jest brany pod uwage
+  }
+}
+
 /** Stan procesu workera widziany przez panel. */
 export function readWorkerProcess(): WorkerProcess {
   const pid = lockedPid();
   const running = pid !== null && isProcessAlive(pid);
 
-  return { running, pid: running ? pid : null, built: existsSync(entryFile) };
+  return {
+    running,
+    pid: running ? pid : null,
+    built: existsSync(entryFile),
+    // znacznik po poprzednim, juz zamknietym workerze nie mowi nic o tym,
+    // ktory chodzi teraz - liczy sie wylacznie zgodnosc z zywym numerem
+    startedByPanel: running && ownedWorkerPid() === pid,
+  };
 }
 
 /** Wpis do dziennika zdarzen, zeby bylo wiadomo, kto ruszal procesem. */
@@ -163,8 +237,11 @@ function workerEnv(): NodeJS.ProcessEnv {
  * odpowiada na to inaczej (start protestuje, restart wlasnie po to zatrzymal
  * poprzedni proces).
  *
- * Proces jest odlaczony (detached) i celowo przezywa panel: zamkniecie albo
- * przeladowanie panelu nie moze zabijac grajacego workera.
+ * Proces jest odlaczony (detached) po to, zeby nie dostawal Ctrl+C razem
+ * z panelem - urwanie go w polowie sesji byloby gorsze niz porzadne zamkniecie.
+ * Nie znaczy to jednak, ze panel przezywa: worker dostaje w SWB_OWNER_PID numer
+ * procesu panelu, pilnuje go i po jego zniknieciu zamyka sie sam, ta sama droga
+ * co po Ctrl+C. Szczegoly w src/util/owner.ts.
  */
 async function spawnWorker(): Promise<WorkerProcess> {
   if (!existsSync(entryFile)) {
@@ -182,8 +259,14 @@ async function spawnWorker(): Promise<WorkerProcess> {
     cwd: projectRoot, // worker czyta .env, music.json i data/ ze sciezek wzglednych
     detached: true,
     stdio: ['ignore', out, out],
-    env: workerEnv(), // .env czytany teraz, a nie migawka sprzed startu panelu
+    // .env czytany teraz, a nie migawka sprzed startu panelu; numer wlasciciela
+    // dopisany na koncu, zeby wpis w .env nie mial jak go podmienic
+    env: { ...workerEnv(), SWB_OWNER_PID: String(panelPid) },
   });
+
+  // Znacznik idzie od razu po starcie, na dlugo przed pierwszym sprawdzeniem
+  // po stronie workera, wiec nie ma tu wyscigu.
+  if (child.pid !== undefined) claimWorker(child.pid);
 
   let exitedEarly: number | null = null;
   child.on('exit', (code) => {
@@ -272,6 +355,7 @@ export async function stopWorker(by: string): Promise<WorkerProcess> {
   }
 
   await terminate(current.pid);
+  releaseWorker(); // panel nikogo juz nie prowadzi
   await recordEvent('panel_stop', `Worker zatrzymany z panelu przez ${by} (PID ${current.pid})`);
 
   return readWorkerProcess();

@@ -282,6 +282,19 @@ export function LiveStatus({ initial }: { initial: Payload }) {
           {worker.running ? `Uruchomiony, PID ${worker.pid}` : 'Zatrzymany'}
         </div>
 
+        {/*
+          Los workera zalezy od tego, kto go uruchomil, wiec panel mowi to
+          wprost. Bez tej linijki zamkniecie panelu byloby zgadywanka: raz
+          konczy granie, raz nie.
+        */}
+        {worker.running && (
+          <div className="status-detail">
+            {worker.startedByPanel
+              ? 'Uruchomiony z panelu, wiec zamkniecie panelu zatrzyma takze workera.'
+              : 'Uruchomiony poza panelem (npm start albo PM2), zamkniecie panelu go nie ruszy.'}
+          </div>
+        )}
+
         <div className="button-row" style={{ marginTop: '16px' }}>
           <button
             type="button"
@@ -318,7 +331,7 @@ export function LiveStatus({ initial }: { initial: Payload }) {
               ? 'Restart domyka sesje i stawia proces od nowa, moze potrwac do minuty.'
               : worker.running
                 ? 'Zatrzymanie domyka biezaca sesje, moze potrwac kilkanascie sekund.'
-                : 'Panel uruchamia workera obok siebie, na tej samej maszynie.'}
+                : 'Panel uruchamia workera obok siebie i zatrzyma go, gdy sam sie zamknie.'}
           </span>
         </div>
 
