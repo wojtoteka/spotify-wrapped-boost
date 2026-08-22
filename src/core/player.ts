@@ -293,29 +293,6 @@ export class SpotifyPlayer {
     }
   }
 
-  /**
-   * Wlacza powtarzanie calej playlisty.
-   * Przycisk cyklicznie zmienia stan: off -> context ("true") -> track ("mixed"),
-   * wiec klikamy az trafimy w powtarzanie kontekstu.
-   */
-  async setRepeatContext(): Promise<void> {
-    const button = await firstVisible(this.page, SELECTORS.repeat, 8_000);
-    if (!button) return;
-
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if ((await readAriaChecked(button)) === 'true') {
-        this.log.debug('Powtarzanie playlisty wlaczone');
-        return;
-      }
-      try {
-        await button.click({ timeout: 4_000 });
-        await sleep(600);
-      } catch {
-        return;
-      }
-    }
-  }
-
   /** Przewija do nastepnego utworu. */
   async skipTrack(): Promise<void> {
     if (await clickFirst(this.page, SELECTORS.skipForward, 5_000)) {
@@ -477,9 +454,18 @@ export class SpotifyPlayer {
     return { title, artist: artist ?? 'nieznany wykonawca' };
   }
 
-  /** Ustawienia stosowane raz, po starcie odtwarzania playlisty. */
+  /**
+   * Ustawienia stosowane raz, po starcie odtwarzania playlisty.
+   *
+   * Przycisku powtarzania program celowo nie dotyka. To ustawienie konta,
+   * ktore zostaje po czlowieku i widac je na kazdym jego urzadzeniu -
+   * przestawianie go za jego plecami jest zmiana, o ktora nikt nie prosil.
+   *
+   * Cena: playlista krotsza od sesji sama sie nie zapetli i odtwarzanie na
+   * jej koncu stanie. Orkiestrator to zauwaza, probuje wznowic, a po trzech
+   * nieudanych probach konczy sesje i otwiera nastepna playliste.
+   */
   async applySessionSettings(): Promise<void> {
     await this.setShuffle(this.env.SHUFFLE);
-    if (this.env.REPEAT_CONTEXT) await this.setRepeatContext();
   }
 }

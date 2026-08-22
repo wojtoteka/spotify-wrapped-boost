@@ -128,11 +128,6 @@ export const SELECTORS = {
     'button[data-testid="control-button-shuffle"]',
   ],
 
-  repeat: [
-    'button[data-testid="control-button-repeat"]',
-    'button[data-testid="repeat-button"]',
-  ],
-
   skipForward: [
     'button[data-testid="control-button-skip-forward"]',
     'button[data-testid="control-button-next"]',

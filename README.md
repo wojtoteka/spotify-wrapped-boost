@@ -243,7 +243,6 @@ Szczegóły w rozdziale [Godziny pracy](#godziny-pracy).
 |---|---|---|
 | `NO_REPEAT_WINDOW` | 1 | Ile ostatnich playlist jest zablokowanych. `1` = brak powtórek pod rząd |
 | `SHUFFLE` | true | Tryb losowy w playliście |
-| `REPEAT_CONTEXT` | true | Powtarzanie całej playlisty |
 | `PERSONAS_ENABLED` | true | Symulacja różnych urządzeń |
 | `SEEK_ENABLED` | true | Przewijanie w obrębie utworu |
 | `YIELD_ON_FOREIGN_DEVICE` | true | Ustępowanie, gdy słuchasz sam |
@@ -511,16 +510,32 @@ plus natychmiastowe wznowienie.
 Karta **Proces** uruchamia, zatrzymuje i restartuje workera, czyli robi
 z przeglądarki to samo, co `npm start` i `Ctrl+C` w terminalu. Pokazuje PID
 działającego procesu, a przycisk startu jest nieaktywny, dopóki worker nie
-zostanie zbudowany (`npm run build`). Zatrzymanie wysyła `SIGTERM`, więc worker
-domyka bieżącą sesję i zapisuje statystyki; Windows nie zna sygnałów i kończy
-proces od razu, zostawiając osierocony plik blokady - następny start przejmuje
-go sam. Każde z tych poleceń trafia do dziennika zdarzeń razem z adresem osoby,
-która kliknęła.
+zostanie zbudowany (`npm run build`). Każde z tych poleceń trafia do dziennika
+zdarzeń razem z adresem osoby, która kliknęła.
+
+Zatrzymanie zaczyna się od **prośby, nie od ubicia**: panel zostawia workerowi
+kartkę (`data/worker.stop`), a ten zamyka się sam - domyka bieżącą sesję,
+zapisuje statystyki, zamyka przeglądarkę i zwalnia blokadę. Działa to tak samo
+na Windowsie, który sygnałów nie zna. Dopiero worker, który nie odpowiada,
+kończy twardo, razem z drzewem procesów potomnych.
 
 Karta mówi też, **czyj jest ten worker**: uruchomiony z panelu zatrzyma się
 razem z nim, uruchomiony osobno (`npm start`, PM2) przetrwa zamknięcie panelu.
 Przy wyjściu panel wypisuje w terminalu, co dzieje się z workerem, więc `Ctrl+C`
 nie zostawia pytania, czy coś jeszcze gra w tle.
+
+Obietnicy „zniknie razem z panelem" dotrzymuje sam worker, nie panel - panel
+zamknięty twardo nie zdąży wydać żadnego polecenia. Dlatego panel jej **nie
+zakłada, tylko jej słucha**: po starcie czeka, aż worker potwierdzi nadzór
+(`data/worker-owner.ack`), a workera, który milczy, zatrzymuje od razu
+i mówi dlaczego. Najczęstsza przyczyna milczenia to `dist/` zbudowane przed
+powstaniem tego mechanizmu - panel uruchamia `dist/index.js`, a nie źródła,
+więc po każdej zmianie w `src/` potrzebny jest `npm run build`.
+
+Worker, który mimo prośby nie zdąży zamknąć się w 45 sekund - bo przeglądarka
+albo baza przestały odpowiadać - kończy się sam. Bez tego terminu zamknięty
+panel zostawiałby proces grający bez okna, bez panelu i bez oczywistego
+sposobu na zatrzymanie.
 
 **Restart** to zatrzymanie i start w jednym kliknięciu, i jest tu po coś
 konkretnego: prawie wszystko z `.env` (godziny pracy, limit dobowy,
@@ -600,6 +615,7 @@ npm run podglad
 | `npm run spotify:auth` | Jednorazowe wydanie kluczy do Web API (kontrola odtwarzania) |
 | `npm run dev` | Worker z kodu źródłowego (tsx) |
 | `npm run build` && `npm start` | Worker z `dist/` |
+| `npm run stop` | Zatrzymuje działającego workera, gdziekolwiek go uruchomiono |
 | `npm run db:init` | Zakłada tabele (idempotentne) |
 | `npm run panel:user -- <e-mail> <hasło>` | Zakłada lub zmienia konto do panelu |
 | `npm run panel:dev` | Panel w trybie deweloperskim |
@@ -672,6 +688,24 @@ urządzenia.
 > zachowania, a to on odróżnia człowieka od skryptu.
 
 ## Rozwiązywanie problemów
+
+**Muzyka gra dalej po zamknięciu panelu i nie wiadomo, jak to zatrzymać**
+Worker uruchomiony z panelu nie ma własnego okna, a jego przeglądarka jest
+ukryta poza ekranem, więc na pierwszy rzut oka nie ma czego kliknąć.
+Zatrzymuje go jedno polecenie z katalogu głównego projektu:
+
+```bash
+npm run stop
+```
+
+Działa na każdego workera, niezależnie od tego, jak został uruchomiony,
+i zawsze prosi najpierw o porządne zamknięcie: sesja zostaje domknięta,
+statystyki zapisane, przeglądarka zamknięta. Menedżer zadań tego nie zrobi.
+
+Jeśli to się w ogóle zdarzyło, worker pochodzi ze starszego `dist/`: panel
+uruchamia `dist/index.js`, a nie źródła, więc nadzór nad procesem trafia tam
+dopiero po `npm run build`. Nowszy panel takiego workera nie zostawi - zatrzyma
+go zaraz po starcie i powie wprost, czego brakuje.
 
 **Panel nie loguje, w konsoli `CallbackRouteError` i `connect ETIMEDOUT`**
 Panel trzyma konta w tej samej bazie co historię odtwarzania, więc bez niej
@@ -784,8 +818,9 @@ i limit dobowy według czasu lokalnego.
 │   │   ├── state.ts          trwały stan między restartami
 │   │   └── orchestrator.ts   główna pętla
 │   ├── db/                   schemat i zapis historii
-│   ├── util/                 logger, losowość, czas, blokada, OTP, webhook
-│   └── cli/                  check, login, spotify:auth, db:init,
+│   ├── util/                 logger, losowość, czas, blokada, OTP, webhook,
+│   │                          nadzór panelu (owner) i zatrzymanie (stop)
+│   └── cli/                  check, stop, login, spotify:auth, db:init,
 │                              panel:user, webhook:test
 ├── panel/                    panel Next.js
 │   └── src/

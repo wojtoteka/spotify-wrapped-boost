@@ -25,6 +25,23 @@ import { configureLogger, createLogger } from './util/logger.js';
 import { LockError, acquireLock } from './util/lock.js';
 import { type Notifier, createNotifier } from './util/notifier.js';
 import { watchOwner } from './util/owner.js';
+import { clearStopRequest, watchStopRequest } from './util/stop.js';
+
+/**
+ * Ile czasu program ma na porzadne zamkniecie, zanim skonczy sie sam.
+ *
+ * Sygnal do zamkniecia jest tylko prosba: konczy ja orkiestrator, ktory musi
+ * najpierw domknac sesje, zapisac statystyki i zamknac przegladarke. Kazdy
+ * z tych krokow potrafi utknac - przegladarka przestaje odpowiadac, baza
+ * milczy - a wtedy proces zostaje w pamieci na dobre.
+ *
+ * Przy Ctrl+C czlowiek moze nacisnac drugi raz i skonczyc sprawe. Gdy jednak
+ * o zamkniecie prosi zamkniety panel, nie ma juz komu tego zrobic: okna nie
+ * ma, przegladarka jest ukryta, a proces gra dalej. Dlatego termin pilnuje sie
+ * sam. Zamkniecie panelu ma znaczyc to, na co wyglada - zawsze, nie tylko
+ * wtedy, gdy wszystko dziala.
+ */
+const SHUTDOWN_DEADLINE_MS = 45_000;
 
 /**
  * Notyfikator dostepny takze dla obslugi bledow krytycznych na dole pliku.
@@ -101,6 +118,19 @@ async function main(): Promise<void> {
     shuttingDown = true;
     log.info(`${cause}, zamykam sie porzadnie`);
     controller.abort();
+
+    // ostatnie slowo, gdyby porzadne zamykanie utknelo; process.exit uruchamia
+    // haki Playwrighta, wiec razem z procesem znika takze przegladarka
+    const deadline = setTimeout(() => {
+      log.error(
+        `Porzadne zamkniecie nie skonczylo sie w ${SHUTDOWN_DEADLINE_MS / 1_000} s, ` +
+          'koncze proces twardo',
+      );
+      process.exit(143);
+    }, SHUTDOWN_DEADLINE_MS);
+
+    // odpiety termin nie opoznia wyjscia, gdy zamykanie skonczy sie w czasie
+    deadline.unref?.();
   };
 
   process.on('SIGINT', () => requestShutdown('Odebrano SIGINT'));
@@ -111,6 +141,17 @@ async function main(): Promise<void> {
   // znaczyc to, na co wyglada. Zamykanie idzie ta sama droga co po Ctrl+C,
   // wiec biezaca sesja zostaje domknieta, a statystyki zapisane.
   const owner = watchOwner(env.DATA_DIR, requestShutdown);
+  log.info(
+    owner.ownerPid !== null
+      ? `Wlasciciel procesu: panel (PID ${owner.ownerPid}), koncze prace razem z nim`
+      : 'Bez wlasciciela, program dziala samodzielnie ' +
+        '(zatrzymanie: Ctrl+C albo npm run stop)',
+  );
+
+  // --- prosba o zatrzymanie z zewnatrz -------------------------------------
+  // Kanal dla panelu i `npm run stop`, dziala takze na Windowsie, gdzie nie ma
+  // sygnalow. Szczegoly w src/util/stop.ts.
+  const stopWatch = watchStopRequest(env.DATA_DIR, requestShutdown);
 
   const orchestrator = new Orchestrator(
     env,
@@ -142,6 +183,8 @@ async function main(): Promise<void> {
     await orchestrator.run();
   } finally {
     owner.stop();
+    stopWatch.stop();
+    clearStopRequest(env.DATA_DIR);
     unwatchFile(musicPath);
     await notifier.flush();
     await recorder.close();

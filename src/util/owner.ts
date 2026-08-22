@@ -20,7 +20,7 @@
  * `npm start` albo przez PM2 nie ma wlasciciela i nadzoru nie wlacza - tam od
  * zatrzymania jest Ctrl+C i `pm2 stop`.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 /** Zmienna, w ktorej panel podaje workerowi swoj numer procesu. */
@@ -32,6 +32,21 @@ export const OWNER_PID_ENV = 'SWB_OWNER_PID';
  * pozostac zgodna.
  */
 export const OWNER_FILE = 'worker-owner.json';
+
+/**
+ * Plik, w ktorym worker potwierdza, ze przyjal nadzor.
+ *
+ * Panel obiecuje, ze uruchomiony przez niego worker skonczy prace razem z nim.
+ * Sam nie ma jak tej obietnicy dotrzymac - caly mechanizm siedzi po stronie
+ * workera - wiec musi ja od niego uslyszec, zamiast zakladac. Bez potwierdzenia
+ * zostaje proces, ktory przezyje panel po cichu, a wlasnie o to chodzilo,
+ * zeby sie nie zdarzalo. Najczestszy powod milczenia: dist/ zbudowane przed
+ * powstaniem nadzoru, bo panel uruchamia dist/index.js, a nie zrodla.
+ *
+ * Ta sama nazwa jest w panel/src/lib/worker.ts, po obu stronach musi
+ * pozostac zgodna.
+ */
+export const OWNER_ACK_FILE = 'worker-owner.ack';
 
 /** Jak czesto sprawdzac, czy wlasciciel jeszcze zyje. */
 const CHECK_INTERVAL_MS = 3_000;
@@ -61,8 +76,25 @@ function ownedWorkerPid(markerFile: string): number | null {
 }
 
 export interface OwnerWatch {
+  /** Numer pilnowanego panelu albo null, gdy worker nie ma wlasciciela. */
+  ownerPid: number | null;
   /** Konczy nadzor, np. gdy worker i tak juz sie zamyka. */
   stop(): void;
+}
+
+/** Melduje panelowi, ze nadzor jest zalozony i dziala. */
+function acknowledge(dataDir: string, ownerPid: number): void {
+  try {
+    writeFileSync(
+      resolve(dataDir, OWNER_ACK_FILE),
+      JSON.stringify({ workerPid: process.pid, ownerPid, at: Date.now() }),
+      'utf8',
+    );
+  } catch {
+    // Nieudany zapis wyglada dla panelu tak samo jak brak nadzoru, wiec panel
+    // nie zostawi tego workera bez slowa. Nadzor i tak dziala - lepiej znosic
+    // falszywy alarm niz proces, o ktorym nikt nie wie.
+  }
 }
 
 /**
@@ -81,7 +113,7 @@ export interface OwnerWatch {
  */
 export function watchOwner(dataDir: string, onGone: (reason: string) => void): OwnerWatch {
   const ownerPid = Number.parseInt(process.env[OWNER_PID_ENV] ?? '', 10);
-  if (!Number.isInteger(ownerPid) || ownerPid <= 0) return { stop: () => {} };
+  if (!Number.isInteger(ownerPid) || ownerPid <= 0) return { ownerPid: null, stop: () => {} };
 
   const markerFile = resolve(dataDir, OWNER_FILE);
   let finished = false;
@@ -112,7 +144,11 @@ export function watchOwner(dataDir: string, onGone: (reason: string) => void): O
   // odpiety timer nie przedluza zycia procesu ani o chwile
   timer.unref?.();
 
+  // dopiero teraz, gdy nadzor faktycznie chodzi, jest co potwierdzac
+  acknowledge(dataDir, ownerPid);
+
   return {
+    ownerPid,
     stop(): void {
       finished = true;
       clearInterval(timer);

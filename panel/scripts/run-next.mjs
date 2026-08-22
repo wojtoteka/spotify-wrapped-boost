@@ -27,22 +27,40 @@ function withFix(nodeOptions) {
   return nodeOptions ? `${nodeOptions} ${preload}` : preload;
 }
 
+/** Ile czasu Next dostaje na zamkniecie po Ctrl+C, zanim panel skonczy sam. */
+const EXIT_DEADLINE_MS = 10_000;
+
 /**
  * Ctrl+C dostaje cala grupa procesow, wiec Next i tak zostanie o nim
  * powiadomiony. Przechwycenie sygnalu sluzy tu jednemu: nie zginac przed
  * dzieckiem, zeby zdazyc powiedziec, co dzieje sie z workerem. Druga proba
  * konczy sprawe od razu, na wypadek gdyby Next sie zawiesil.
+ *
+ * Czekanie ma jednak termin, i to nie z niecierpliwosci. Zycie tego procesu
+ * jest miara zycia panelu - to jego numer worker pilnuje jako wlasciciela
+ * (src/util/owner.ts). Panel wiszacy w nieskonczonosc na niedomknietym Next
+ * wygladalby dla workera na zywy, wiec granie szloby dalej mimo Ctrl+C.
+ * Termin robi wiec to samo, co drugie nacisniecie Ctrl+C, tyle ze sam.
  */
 function surviveFirstSignal() {
   let received = 0;
 
   const onSignal = () => {
     received += 1;
-    if (received >= 2) process.exit(130);
+    if (received >= 2) leave(130);
+
+    const deadline = setTimeout(() => leave(130), EXIT_DEADLINE_MS);
+    deadline.unref?.();
   };
 
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);
+}
+
+/** Jedyne wyjscie z tego procesu: zawsze ze slowem o tym, co z workerem. */
+function leave(code) {
+  announceWorkerShutdown();
+  process.exit(code);
 }
 
 export function runNext(args) {
@@ -59,10 +77,7 @@ export function runNext(args) {
     },
   });
 
-  child.on('exit', (code) => {
-    announceWorkerShutdown();
-    process.exit(code ?? 0);
-  });
+  child.on('exit', (code) => leave(code ?? 0));
 
   return child;
 }

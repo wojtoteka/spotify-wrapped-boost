@@ -13,6 +13,7 @@
     "dev": "tsx src/index.ts",
     "login": "tsx src/cli/login.ts",
     "spotify:auth": "tsx src/cli/spotify-auth.ts",
+    "stop": "tsx src/cli/stop.ts",
     "check": "tsx src/cli/check.ts",
     "webhook:test": "tsx src/cli/webhook-test.ts",
     "db:init": "tsx src/cli/db-init.ts",

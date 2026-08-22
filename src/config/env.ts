@@ -113,7 +113,6 @@ const EnvSchema = z.object({
   // wybor playlist
   NO_REPEAT_WINDOW: numeric(1).pipe(z.number().int().min(0)),
   SHUFFLE: boolish(true),
-  REPEAT_CONTEXT: boolish(true),
 
   // odpornosc na bledy
   HEALTH_CHECK_MIN_SECONDS: numeric(45).pipe(z.number().int().min(10)),
