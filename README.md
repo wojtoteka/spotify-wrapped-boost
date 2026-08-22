@@ -409,10 +409,10 @@ dany adres e-mail istnieje, ale to nie zastępuje szyfrowania połączenia.
 W repozytorium leżą dwa samodzielne pliki HTML — otwierasz je podwójnym
 kliknięciem, bez bazy, workera i Next.js:
 
-| Plik | Co pokazuje |
-|---|---|
-| [`podglad-panel.html`](podglad-panel.html) | Cały panel, wszystkie zakładki, przełączane na górze |
-| [`podglad-login.html`](podglad-login.html) | Ekran logowania wraz z komunikatem błędu |
+| Plik | Co pokazuje | Na żywo |
+|---|---|---|
+| [`podglad-panel.html`](podglad-panel.html) | Cały panel, wszystkie zakładki, przełączane na górze | [demo](https://wojtoteka.github.io/spotify-wrapped-boost/podglad/podglad-panel.html) |
+| [`podglad-login.html`](podglad-login.html) | Ekran logowania wraz z komunikatem błędu | [demo](https://wojtoteka.github.io/spotify-wrapped-boost/podglad/podglad-login.html) |
 
 Oba mają działający przełącznik motywu jasny/ciemny, dane są zmyślone, a arkusz
 stylów jest wklejany bez zmian z `panel/src/app/globals.css`. Po zmianach
