@@ -1,5 +1,6 @@
 # spotify-wrapped-boost
 
+[![CI](https://github.com/wojtoteka/spotify-wrapped-boost/actions/workflows/ci.yml/badge.svg)](https://github.com/wojtoteka/spotify-wrapped-boost/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
@@ -40,7 +41,7 @@ zostanie uznane za naturalne. Robisz to na własne konto i własną odpowiedzial
 - [Wymagania](#wymagania) · [Instalacja](#instalacja) · [Konfiguracja](#konfiguracja)
 - [Playlisty](#playlisty-i-procenty) · [Uruchamianie](#uruchamianie) · [Panel](#panel)
 - [Kontrola przez Spotify API](#kontrola-przez-spotify-api) · [Powiadomienia](#powiadomienia-webhook)
-- [Struktura projektu](#struktura-projektu) · [Rozwiązywanie problemów](#rozwiązywanie-problemów)
+- [Struktura projektu](#struktura-projektu) · [Testy i CI](#testy-i-ci) · [Rozwiązywanie problemów](#rozwiązywanie-problemów)
 - [Rozwój projektu](#rozwój-projektu) · [Licencja](#licencja) · [Autor](#autor)
 
 ---
@@ -319,7 +320,9 @@ wylosowania. Wartości nie muszą sumować się do 100, program je znormalizuje.
 | `npm run db:init` | Zakłada/aktualizuje tabele (idempotentne) |
 | `npm run panel:user -- <e-mail> <hasło>` | Zakłada lub zmienia konto do panelu |
 | `npm run panel:dev` / `panel:build` / `panel:start` | Panel Next.js |
-| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | Testy jednostkowe logiki (bez konta i bez sieci) |
+| `npm run test:watch` | To samo, ale w trybie ciągłym przy edycji |
+| `npm run typecheck` | `tsc --noEmit` dla źródeł i testów |
 | `npm run podglad` | Regeneruje statyczne podglądy HTML |
 
 ### Przykład: pierwsze uruchomienie
@@ -530,11 +533,51 @@ przewijania, a sprzęt pasujący do pory dnia ma trzykrotnie większą szansę.
 │       ├── app/              strony i trasy API
 │       ├── components/       pulpit, edytor playlist
 │       └── lib/              auth, baza, statystyki, sterowanie
+├── tests/                    testy jednostkowe (node:test + tsx)
+│   ├── config/               music.json
+│   ├── core/                 picker, persona, scheduler, state, Web API
+│   ├── util/                 czas, losowość, blokada, stop, postęp, webhook
+│   └── helpers/              atrapy: logger, katalog tymczasowy, konfiguracja
+├── .github/workflows/ci.yml  typy + testy + build (Node 20 i 22) oraz panel
 ├── scripts/setup-vps.sh      przygotowanie serwera
+├── scripts/test.mjs          uruchamianie testów (jednakowo na Windows i CI)
 ├── ecosystem.config.cjs      PM2: Xvfb + worker + panel
 ├── music.json                playlisty i procenty
 └── .env.example              wzorzec konfiguracji
 ```
+
+## Testy i CI
+
+```bash
+npm test                         # wszystkie testy
+npm run test:watch               # w trybie ciągłym
+npm test -- --test-name-pattern "okno"   # tylko pasujące nazwą
+```
+
+Testy chodzą na wbudowanym runnerze Node (`node --test`) i na `tsx`, więc nie ma
+tu żadnej dodatkowej zależności ani osobnego kroku budowania. Pliki leżą
+w [`tests/`](tests/) i odpowiadają układem katalogom `src/`.
+
+Sprawdzana jest logika, która potrafi zepsuć dobę pracy po cichu:
+
+| Obszar | Co konkretnie |
+| --- | --- |
+| [`util/time`](tests/util/time.test.ts) | okna przechodzące przez północ, parsowanie `HH:MM`, przerywalne czekanie, limity czasu |
+| [`core/scheduler`](tests/core/scheduler.test.ts) | cisza nocna i godziny pracy (raz wylosowane granice przeżywają restart), przerwy, limit dobowy |
+| [`core/state`](tests/core/state.test.ts) | zmiana doby, cofanie pustej sesji, odporność na uszkodzony `state.json` |
+| [`core/picker`](tests/core/picker.test.ts) | wagi i blokada powtórek, w tym przypadki, w których nie ma czego losować |
+| [`core/persona`](tests/core/persona.test.ts) | poprawność katalogu person i zakresy po przemnożeniu przez mnożniki |
+| [`config/playlists`](tests/config/playlists.test.ts) | normalizacja procentów i komunikaty błędów `music.json` |
+| [`util/lock`](tests/util/lock.test.ts), [`util/stop`](tests/util/stop.test.ts) | blokada instancji (osierocona vs żywa) i imienna prośba o zatrzymanie |
+| [`util/notifier`](tests/util/notifier.test.ts) | wyciszanie powtórek, progi poziomów, kształt wiadomości dla Discorda |
+
+Czego testy **nie** dotykają: przeglądarki, Widevine, logowania, bazy i sieci.
+Te warstwy wymagają prawdziwego konta Premium, więc ich weryfikacja pozostaje
+ręczna — `npm run check` i uruchomienie workera na żywym koncie.
+
+[CI](.github/workflows/ci.yml) robi przy każdym pushu i pull requeście dokładnie
+to samo, co da się zrobić bez konta: kontrolę typów, testy i budowę `dist/` na
+Node 20 i 22, a osobnym zadaniem kontrolę typów panelu.
 
 ## Rozwiązywanie problemów
 
@@ -629,7 +672,8 @@ w interfejsie Spotify, bo to one psują się najczęściej.
 
 ```bash
 git checkout -b poprawka/krotki-opis
-npm run typecheck                  # worker
+npm run typecheck                  # worker (źródła i testy)
+npm test                           # testy jednostkowe
 npm --prefix panel run typecheck   # panel
 git commit -m "fix: krotki opis w trybie rozkazujacym"
 ```
@@ -642,15 +686,14 @@ Zasady, o które proszę:
   opis. W treści warto napisać **dlaczego**, nie tylko co.
 - **TypeScript** — `strict` jest włączony i ma taki zostać; `npm run typecheck`
   musi przechodzić w obu projektach.
+- **Testy** — logika bez przeglądarki i bez sieci ma mieć test w [`tests/`](tests/);
+  poprawka błędu najchętniej razem z przypadkiem, który wcześniej się wywracał.
+  Szczegóły w sekcji [Testy i CI](#testy-i-ci).
 - **Bez sekretów** — nigdy nie commituj `.env`, `data/` ani `logs/`. Nie wrzucaj też
   realnych adresów webhooków ani prywatnych ID playlist.
 - **Nowa zmienna w `.env`** — trafia w trzy miejsca naraz: do schematu
   w [`src/config/env.ts`](src/config/env.ts), do [`.env.example`](.env.example)
   i do tabeli w tym pliku.
-
-Projekt **nie ma jeszcze testów automatycznych ani CI** — to najbardziej oczywisty
-obszar do poprawy. Weryfikacja jest dziś ręczna: `npm run check`, `npm run typecheck`
-i uruchomienie workera na żywym koncie.
 
 Błędy i pomysły: [Issues](https://github.com/wojtoteka/spotify-wrapped-boost/issues).
 
@@ -663,7 +706,7 @@ zapewnieniem, że użycie tego programu jest bezpieczne dla Twojego konta.
 
 ## Autor
 
-**Wojtoteka** — [github.com/wojtoteka](https://github.com/wojtoteka)
+**Wojtoteka** — [github.com/wojtoteka](https://github.com/wojtoteka), [wojtoteka.ovh](https://wojtoteka.ovh/)
 
 Pytania, błędy i propozycje zmian najlepiej zgłaszać przez
 [Issues](https://github.com/wojtoteka/spotify-wrapped-boost/issues).

@@ -1,0 +1,12 @@
+{
+  // Osobna konfiguracja, bo tsconfig.json buduje dist/ i ma rootDir: "src".
+  // Testy nie moga tam trafic, ale maja byc sprawdzane tak samo surowo jak
+  // reszta kodu - stad ten sam zestaw regul i tylko szerszy zakres plikow.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "tests/**/*.ts"]
+}

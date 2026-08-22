@@ -21,7 +21,9 @@
     "panel:dev": "npm --prefix panel run dev",
     "panel:build": "npm --prefix panel run build",
     "panel:start": "npm --prefix panel run start",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.tests.json",
+    "test": "node scripts/test.mjs",
+    "test:watch": "node scripts/test.mjs --watch",
     "podglad": "node scripts/generuj-podglad.mjs"
   },
   "dependencies": {
