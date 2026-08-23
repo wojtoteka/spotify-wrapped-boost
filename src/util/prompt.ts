@@ -22,7 +22,7 @@ export interface OtpRequest {
 }
 
 /** Zostawia w kodzie wylacznie cyfry i przycina do 10 znakow. */
-function normalizeCode(raw: string): string {
+export function normalizeCode(raw: string): string {
   return raw.replace(/\D/g, '').slice(0, 10);
 }
 
@@ -49,7 +49,7 @@ function waitBeforeNextLook(ms: number, signal: AbortSignal | undefined): Promis
 }
 
 /** Nasluchuje na pojawienie sie kodu w pliku; po odczycie plik jest kasowany. */
-async function watchOtpFile(
+export async function watchOtpFile(
   otpFile: string,
   deadline: number,
   signal: AbortSignal | undefined,

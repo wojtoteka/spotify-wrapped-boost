@@ -1,6 +1,5 @@
 # spotify-wrapped-boost
 
-[![CI](https://github.com/wojtoteka/spotify-wrapped-boost/actions/workflows/ci.yml/badge.svg)](https://github.com/wojtoteka/spotify-wrapped-boost/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
@@ -41,7 +40,7 @@ zostanie uznane za naturalne. Robisz to na własne konto i własną odpowiedzial
 - [Wymagania](#wymagania) · [Instalacja](#instalacja) · [Konfiguracja](#konfiguracja)
 - [Playlisty](#playlisty-i-procenty) · [Uruchamianie](#uruchamianie) · [Panel](#panel)
 - [Kontrola przez Spotify API](#kontrola-przez-spotify-api) · [Powiadomienia](#powiadomienia-webhook)
-- [Struktura projektu](#struktura-projektu) · [Testy i CI](#testy-i-ci) · [Rozwiązywanie problemów](#rozwiązywanie-problemów)
+- [Struktura projektu](#struktura-projektu) · [Testy](#testy) · [Rozwiązywanie problemów](#rozwiązywanie-problemów)
 - [Rozwój projektu](#rozwój-projektu) · [Licencja](#licencja) · [Autor](#autor)
 
 ---
@@ -538,15 +537,14 @@ przewijania, a sprzęt pasujący do pory dnia ma trzykrotnie większą szansę.
 │   ├── core/                 picker, persona, scheduler, state, Web API
 │   ├── util/                 czas, losowość, blokada, stop, postęp, webhook
 │   └── helpers/              atrapy: logger, katalog tymczasowy, konfiguracja
-├── .github/workflows/ci.yml  typy + testy + build (Node 20 i 22) oraz panel
 ├── scripts/setup-vps.sh      przygotowanie serwera
-├── scripts/test.mjs          uruchamianie testów (jednakowo na Windows i CI)
+├── scripts/test.mjs          uruchamianie testów (jednakowo na Windows i Linux)
 ├── ecosystem.config.cjs      PM2: Xvfb + worker + panel
 ├── music.json                playlisty i procenty
 └── .env.example              wzorzec konfiguracji
 ```
 
-## Testy i CI
+## Testy
 
 ```bash
 npm test                         # wszystkie testy
@@ -574,10 +572,6 @@ Sprawdzana jest logika, która potrafi zepsuć dobę pracy po cichu:
 Czego testy **nie** dotykają: przeglądarki, Widevine, logowania, bazy i sieci.
 Te warstwy wymagają prawdziwego konta Premium, więc ich weryfikacja pozostaje
 ręczna — `npm run check` i uruchomienie workera na żywym koncie.
-
-[CI](.github/workflows/ci.yml) robi przy każdym pushu i pull requeście dokładnie
-to samo, co da się zrobić bez konta: kontrolę typów, testy i budowę `dist/` na
-Node 20 i 22, a osobnym zadaniem kontrolę typów panelu.
 
 ## Rozwiązywanie problemów
 
@@ -688,7 +682,7 @@ Zasady, o które proszę:
   musi przechodzić w obu projektach.
 - **Testy** — logika bez przeglądarki i bez sieci ma mieć test w [`tests/`](tests/);
   poprawka błędu najchętniej razem z przypadkiem, który wcześniej się wywracał.
-  Szczegóły w sekcji [Testy i CI](#testy-i-ci).
+  Szczegóły w sekcji [Testy](#testy).
 - **Bez sekretów** — nigdy nie commituj `.env`, `data/` ani `logs/`. Nie wrzucaj też
   realnych adresów webhooków ani prywatnych ID playlist.
 - **Nowa zmienna w `.env`** — trafia w trzy miejsca naraz: do schematu
