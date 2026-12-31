@@ -24,7 +24,7 @@ const numeric = (defaultValue: number) =>
     .string()
     .optional()
     .transform((raw) => (raw === undefined || raw.trim() === '' ? defaultValue : Number(raw)))
-    .pipe(z.number({ invalid_type_error: 'oczekiwano liczby' }).finite());
+    .pipe(z.number({ error: 'oczekiwano liczby' }).finite());
 
 /** Tekst z .env z wartoscia domyslna dla pustego wpisu. */
 const text = (defaultValue: string) =>

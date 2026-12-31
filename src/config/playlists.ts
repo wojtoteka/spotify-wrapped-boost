@@ -27,7 +27,7 @@ const PlaylistSchema = z
       playlist.minMinutes > playlist.maxMinutes
     ) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `minMinutes (${playlist.minMinutes}) > maxMinutes (${playlist.maxMinutes})`,
       });
     }

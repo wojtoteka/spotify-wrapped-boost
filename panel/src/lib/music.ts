@@ -67,7 +67,7 @@ export async function readMusicFile(): Promise<PlaylistView[]> {
   const raw = await readFile(panelEnv.musicFile, 'utf8');
   const parsed: unknown = JSON.parse(raw);
 
-  const shape = z.object({ playlists: z.array(z.record(z.unknown())) }).safeParse(parsed);
+  const shape = z.object({ playlists: z.array(z.record(z.string(), z.unknown())) }).safeParse(parsed);
   if (!shape.success) throw new Error('music.json nie ma oczekiwanej struktury');
 
   const playlists = shape.data.playlists.map<PlaylistInput>((entry) => ({
