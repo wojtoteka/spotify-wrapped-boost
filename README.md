@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=next.js&logoColor=white)](https://nextjs.org)
+[![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=next.js&logoColor=white)](https://nextjs.org)
 [![Playwright](https://img.shields.io/badge/Playwright-Chrome%20%2B%20Widevine-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev)
 
 Automat, który odtwarza wybrane playlisty Spotify na serwerze i robi to tak, żeby
@@ -66,7 +66,7 @@ zostanie uznane za naturalne. Robisz to na własne konto i własną odpowiedzial
 | Warstwa | Technologia |
 |---|---|
 | Worker | Node.js ≥ 20, TypeScript 5.7 (ESM, `strict`), `playwright-core` + Google Chrome |
-| Panel | Next.js 15 (App Router), React 19, Auth.js 5 (credentials + bcrypt) |
+| Panel | Next.js 16 (App Router), React 19, Auth.js 5 (credentials + bcrypt) |
 | Baza | MySQL 8 / MariaDB 10.5+ przez `mysql2` |
 | Walidacja | Zod — schemat `.env` i `music.json` |
 | Uruchomienie | PM2 (`ecosystem.config.cjs`), Xvfb na serwerze |
@@ -527,7 +527,7 @@ przewijania, a sprzęt pasujący do pory dnia ma trzykrotnie większą szansę.
 │   │                          nadzór panelu (owner) i zatrzymanie (stop)
 │   └── cli/                  check, stop, login, spotify:auth, db:init,
 │                              panel:user, webhook:test
-├── panel/                    panel Next.js 15
+├── panel/                    panel Next.js 16
 │   └── src/
 │       ├── app/              strony i trasy API
 │       ├── components/       pulpit, edytor playlist

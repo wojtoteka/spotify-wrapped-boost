@@ -8,4 +8,5 @@ import { runNext } from './run-next.mjs';
 
 const { host, port } = resolvePanelAddress();
 
-runNext(['dev', '--port', String(port), '--hostname', host]);
+// --webpack z tego samego powodu, co w build.mjs
+runNext(['dev', '--webpack', '--port', String(port), '--hostname', host]);

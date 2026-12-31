@@ -1,9 +1,9 @@
 /**
  * Ochrona stron i tras API.
  *
- * Panel nie korzysta z middleware Auth.js, bo to biegloby na runtime Edge,
- * gdzie sterownik MySQL nie dziala. Kazda strona i trasa sprawdza sesje sama -
- * jeden dodatkowy wiersz kodu w zamian za brak calej warstwy komplikacji.
+ * Panel nie korzysta z proxy.ts (do Next 15: middleware) Auth.js. Kazda strona
+ * i trasa sprawdza sesje sama - jeden dodatkowy wiersz kodu w zamian za brak
+ * calej warstwy komplikacji.
  */
 import 'server-only';
 import { redirect } from 'next/navigation';
